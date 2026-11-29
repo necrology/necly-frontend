@@ -31,7 +31,24 @@ describe("QuantityStepper", () => {
 
     rerender(<QuantityStepper value={5} min={1} max={5} onChange={onChange} />);
     expect(screen.getByRole("button", { name: "Kurangi jumlah" })).toBeEnabled();
-    expect(screen.getByRole("button", { name: "Tambah jumlah" })).toBeDisabled();
+    // Saat value >= max, aria-label berubah menjadi "Stok habis (maksimal X)"
+    expect(screen.getByRole("button", { name: "Stok habis (maksimal 5)" })).toBeDisabled();
+  });
+
+  it("menonaktifkan tombol + saat max tidak diketahui (undefined/invalid)", () => {
+    const onChange = vi.fn();
+    // max tidak diberikan (default Infinity tapi akan diperlakukan sebagai tidak diketahui)
+    render(<QuantityStepper value={2} min={1} onChange={onChange} />);
+
+    const plus = screen.getByRole("button", { name: "Stok tidak diketahui, tidak bisa menambah" });
+    expect(plus).toBeDisabled();
+
+    // min masih berfungsi
+    const minus = screen.getByRole("button", { name: "Kurangi jumlah" });
+    expect(minus).toBeEnabled();
+
+    fireEvent.click(minus);
+    expect(onChange).toHaveBeenCalledWith(1);
   });
 
   it("menonaktifkan kedua tombol saat disabled diberikan", () => {

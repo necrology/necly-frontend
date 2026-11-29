@@ -24,6 +24,7 @@ import type { ApiInventoryAccount, ApiInventoryOTP, ApiProduct } from "@/lib/api
 import {
   mapApiInventoryAccountToManaged,
   mapApiInventorySlotAssignment,
+  isLowSlot,
   type ManagedAccount,
   type ManagedSlot,
 } from "@/lib/admin-mappers";
@@ -1444,9 +1445,9 @@ export default function AccountsPage() {
                           Perlu review
                         </span>
                       )}
-                      {account.remainingSlots <= 1 && (
+                      {isLowSlot(account) && (
                         <span className="badge badge-dot status-warning" style={{ marginTop: 4 }}>
-                          Sisa {account.remainingSlots} slot — siapkan atau beli akun baru
+                          Kapasitas penuh — siapkan atau beli akun baru
                         </span>
                       )}
                     </td>

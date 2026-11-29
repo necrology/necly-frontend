@@ -8,6 +8,7 @@ import {
   mapApiOrderToDashboardOrder,
   mapApiUserToCustomer,
   mapApiProductToSubscriptionProduct,
+  isLowSlot,
 } from "./admin-mappers";
 import { ORDER_STATUS_OPTIONS, orderStatusLabel } from "./order-status";
 import type { ApiInventoryAccount, ApiInventorySlot, ApiOrder, ApiUser } from "./api";
@@ -415,5 +416,69 @@ describe("kontrak analitik dashboard NEC-131", () => {
         revenue_series: [{ date: "2026-10-21" }],
       }),
     ).toThrow(/amount/);
+  });
+});
+
+describe("isLowSlot", () => {
+  const baseAccount: import("./admin-mappers").ManagedAccount = {
+    id: "acc-1",
+    productId: "prd-1",
+    productName: "Test Product",
+    label: "Test Account",
+    status: "active",
+    expiresAt: null,
+    daysRemaining: null,
+    sharingLimit: 5,
+    totalSlots: 3,
+    availableSlots: 2,
+    usedSlots: 1,
+    remainingSlots: 2,
+    assignedUsers: 1,
+    otpConfigured: false,
+    accountEmail: "test@example.com",
+    otpInboxConfigured: false,
+    otpInboxSource: "none",
+    mailboxAppPasswordConfigured: false,
+    needsReview: false,
+    sellable: true,
+  };
+
+  it("mengembalikan false untuk akun tanpa slot terpakai (available > 0, remaining > 0)", () => {
+    const account = { ...baseAccount, availableSlots: 3, usedSlots: 0, remainingSlots: 5 };
+    expect(isLowSlot(account)).toBe(false);
+  });
+
+  it("mengembalikan false untuk akun terpakai sebagian (available > 0)", () => {
+    const account = { ...baseAccount, availableSlots: 2, usedSlots: 1, remainingSlots: 2 };
+    expect(isLowSlot(account)).toBe(false);
+  });
+
+  it("mengembalikan true untuk akun benar-benar penuh (available = 0, remaining <= 0)", () => {
+    const account = { ...baseAccount, availableSlots: 0, usedSlots: 5, totalSlots: 5, remainingSlots: 0 };
+    expect(isLowSlot(account)).toBe(true);
+  });
+
+  it("mengembalikan true saat remaining_slots absen tapi sharing_limit sudah tercapai", () => {
+    // remainingSlots absen (undefined), dihitung dari sharingLimit - totalSlots = 5 - 5 = 0
+    const account = { ...baseAccount, availableSlots: 0, usedSlots: 5, totalSlots: 5, remainingSlots: undefined as any };
+    expect(isLowSlot(account)).toBe(true);
+  });
+
+  it("mengembalikan false saat remaining_slots absen tapi masih bisa buat slot baru", () => {
+    // remainingSlots absen, tapi sharingLimit - totalSlots = 5 - 3 = 2 > 0
+    const account = { ...baseAccount, availableSlots: 0, usedSlots: 3, totalSlots: 3, remainingSlots: undefined as any };
+    expect(isLowSlot(account)).toBe(false);
+  });
+
+  it("mengembalikan false saat available_slots > 0 meski remaining_slots = 0 (backend bug NEC-251)", () => {
+    // Simulasi bug backend: available_slots=5, used_slots=0, tapi remaining_slots=0 (salah)
+    const account = { ...baseAccount, availableSlots: 5, usedSlots: 0, totalSlots: 0, remainingSlots: 0 };
+    expect(isLowSlot(account)).toBe(false);
+  });
+
+  it("mengembalikan false saat available_slots dan remaining_slots keduanya absen (akun baru)", () => {
+    // Akun baru: availableSlots dan remainingSlots absen, tapi sharingLimit - totalSlots = 5 - 0 = 5 > 0
+    const account = { ...baseAccount, availableSlots: undefined as any, usedSlots: 0, totalSlots: 0, remainingSlots: undefined as any };
+    expect(isLowSlot(account)).toBe(false);
   });
 });
