@@ -35,12 +35,15 @@ export function CartClient() {
   const setQuantity = useCartStore((state) => state.setQuantity);
   const removeItem = useCartStore((state) => state.removeItem);
   const clear = useCartStore((state) => state.clear);
+  const replaceItems = useCartStore((state) => state.replaceItems);
   const totals = cartTotals(items);
   const [liveNotice, setLiveNotice] = useState<string | null>(null);
 
   // Keranjang tetap sumber pilihan pembeli, tetapi harga/stok live diperiksa
   // agar baris yang sudah tidak tersedia tidak baru ketahuan di pembayaran.
   // Harga tidak diubah diam-diam: perubahan harus disetujui di checkout.
+  // Rekonsiliasi juga memperbarui stok/harga item lama di localStorage agar
+  // stepper memakai batas stok terbaru, bukan snapshot basi.
   useEffect(() => {
     if (DEMO_MODE || !hydrated || items.length === 0) return;
     let cancelled = false;
@@ -48,6 +51,11 @@ export function CartClient() {
       .then((response) => {
         if (cancelled) return;
         const result = reconcileCartItems(items, response.products);
+        // Terapkan item yang sudah direkonsiliasi ke store (stok/harga terbaru).
+        // Ini memastikan maxQuantity di QuantityStepper mengikuti stok live.
+        if (result.changed) {
+          replaceItems(result.items);
+        }
         const unavailable = result.issues.filter((issue) => issue.reason === "unavailable");
         const exceeded = result.issues.filter((issue) => issue.reason === "stock_exceeded");
         const changed = result.issues.some((issue) => issue.reason === "price_changed");
@@ -65,7 +73,7 @@ export function CartClient() {
         if (!cancelled) setLiveNotice("Keranjang belum dapat diverifikasi ke katalog. Periksa kembali saat checkout.");
       });
     return () => { cancelled = true; };
-  }, [hydrated, items]);
+  }, [hydrated, items, replaceItems]);
 
   if (!hydrated) return <div className="empty-state"><span className="skeleton" style={{ width: 180, height: 18 }} /></div>;
 
