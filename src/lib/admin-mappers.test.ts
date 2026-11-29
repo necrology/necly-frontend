@@ -475,4 +475,10 @@ describe("isLowSlot", () => {
     const account = { ...baseAccount, availableSlots: 5, usedSlots: 0, totalSlots: 0, remainingSlots: 0 };
     expect(isLowSlot(account)).toBe(false);
   });
+
+  it("mengembalikan false saat available_slots dan remaining_slots keduanya absen (akun baru)", () => {
+    // Akun baru: availableSlots dan remainingSlots absen, tapi sharingLimit - totalSlots = 5 - 0 = 5 > 0
+    const account = { ...baseAccount, availableSlots: undefined as any, usedSlots: 0, totalSlots: 0, remainingSlots: undefined as any };
+    expect(isLowSlot(account)).toBe(false);
+  });
 });

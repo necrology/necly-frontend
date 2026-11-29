@@ -126,4 +126,24 @@ describe("reconcileCartItems", () => {
     expect(result.unresolved).toBe(1);
     expect(result.issues[0]).toMatchObject({ reason: "unavailable" });
   });
+
+  it("memperbarui stok item lama dari katalog terbaru (rekonsiliasi stok)", () => {
+    // Item dari localStorage dengan stok basi (9) diperbarui ke stok live (4)
+    const staleItem: CartItem = {
+      ...oldItem,
+      id: catalog[0].id,
+      slug: catalog[0].slug,
+      product_price_id: catalog[0].prices![0].id,
+      stock: 9, // stok basi dari localStorage
+      selectedStock: 9,
+    };
+
+    const result = reconcileCartItems([staleItem], catalog);
+
+    expect(result.changed).toBe(true);
+    expect(result.items[0].stock).toBe(4); // diperbarui dari available_slots
+    expect(result.items[0].selectedStock).toBe(4);
+    // quantity tidak boleh berubah saat rekonsiliasi
+    expect(result.items[0].quantity).toBe(2);
+  });
 });

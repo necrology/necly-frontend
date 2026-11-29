@@ -61,7 +61,15 @@ const initializer = (set: (partial: Partial<CartState> | ((state: CartState) => 
     // biarkan quantity apa adanya agar user tidak bisa melebihi batas yang tidak jelas.
     const knownStock = entry?.selectedStock ?? entry?.stock;
     const hasValidStock = typeof knownStock === "number" && knownStock > 0;
-    const clampedQuantity = hasValidStock ? Math.max(1, Math.min(quantity, knownStock)) : Math.max(1, quantity);
+    const currentQuantity = entry?.quantity ?? 1;
+    let clampedQuantity: number;
+    if (hasValidStock) {
+      // Stok diketahui: clamp ke rentang 1..knownStock
+      clampedQuantity = Math.max(1, Math.min(quantity, knownStock));
+    } else {
+      // Stok tidak diketahui: tidak boleh menaikkan quantity di atas nilai saat ini
+      clampedQuantity = Math.max(1, Math.min(quantity, currentQuantity));
+    }
     return {
       items: state.items.map((entry) =>
         getItemKey(entry) === id

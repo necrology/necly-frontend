@@ -2,7 +2,7 @@
 
 import { Minus, Plus, Info } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { useState } from "react";
+import { useState, useRef, useEffect } from "react";
 
 type QuantityStepperProps = {
   value: number;
@@ -35,20 +35,43 @@ export function QuantityStepper({
   className,
 }: QuantityStepperProps) {
   const suffix = itemName ? ` ${itemName}` : "";
-  // Pastikan max adalah angka valid; jika tidak, gunakan Infinity sehingga tombol + tidak terkunci secara tidak disengaja.
-  const effectiveMax = typeof max === "number" && Number.isFinite(max) && max > 0 ? max : Number.POSITIVE_INFINITY;
+  // Pastikan max adalah angka valid (> 0). Jika tidak valid, batas tidak diketahui:
+  // tombol + harus dinonaktifkan agar user tidak bisa menaikkan quantity melebihi
+  // batas yang tidak jelas. Gunakan value sebagai batas efektif sehingga atMax=true.
+  const hasKnownMax =
+    typeof max === "number" && Number.isFinite(max) && max > 0;
+  const effectiveMax = hasKnownMax ? max : value;
   const atMin = value <= min;
   const atMax = value >= effectiveMax;
   const [showTooltip, setShowTooltip] = useState(false);
+  const tooltipTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const clearTooltipTimer = () => {
+    if (tooltipTimerRef.current !== null) {
+      clearTimeout(tooltipTimerRef.current);
+      tooltipTimerRef.current = null;
+    }
+  };
+
+  // Cleanup timer saat unmount
+  useEffect(() => {
+    return () => clearTooltipTimer();
+  }, []);
 
   const handleIncrement = () => {
     if (atMax) {
       setShowTooltip(true);
-      setTimeout(() => setShowTooltip(false), 2000);
+      clearTooltipTimer();
+      tooltipTimerRef.current = setTimeout(() => setShowTooltip(false), 2000);
       return;
     }
     onChange(Math.min(effectiveMax, value + 1));
   };
+
+  // Bersihkan timer juga saat showTooltip menjadi false
+  useEffect(() => {
+    if (!showTooltip) clearTooltipTimer();
+  }, [showTooltip]);
 
   return (
     <div className={cn("quantity", className)} role="group" aria-label={`Jumlah${suffix}`}>
@@ -66,7 +89,13 @@ export function QuantityStepper({
         <button
           type="button"
           className="quantity-button"
-          aria-label={atMax ? `Stok habis (maksimal ${effectiveMax})${suffix}` : `Tambah jumlah${suffix}`}
+          aria-label={
+            atMax
+              ? hasKnownMax
+                ? `Stok habis (maksimal ${effectiveMax})${suffix}`
+                : `Stok tidak diketahui, tidak bisa menambah${suffix}`
+              : `Tambah jumlah${suffix}`
+          }
           disabled={disabled || atMax}
           onClick={handleIncrement}
           onMouseEnter={() => atMax && setShowTooltip(true)}
@@ -98,7 +127,9 @@ export function QuantityStepper({
           >
             <span style={{ display: "flex", alignItems: "center", gap: 4 }}>
               <Info size={10} />
-              Stok tersisa {effectiveMax}. Tidak bisa melebihi batas ini.
+              {hasKnownMax
+                ? `Stok tersisa ${effectiveMax}. Tidak bisa melebihi batas ini.`
+                : "Stok tidak diketahui. Tidak bisa menambah jumlah."}
             </span>
           </div>
         )}
