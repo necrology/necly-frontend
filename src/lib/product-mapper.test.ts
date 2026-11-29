@@ -59,6 +59,7 @@ describe("mapApiProduct", () => {
         days: 30,
         price: 186_000,
         stock: 4,
+        maxDistinctAccounts: 4,
       },
       {
         id: "price-annual",
@@ -67,6 +68,7 @@ describe("mapApiProduct", () => {
         days: 365,
         price: 1_900_000,
         stock: 2,
+        maxDistinctAccounts: 2,
       },
     ]);
     expect(product.eyebrow).toBe("Akun sharing hemat");

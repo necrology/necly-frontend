@@ -19,6 +19,13 @@ export type PriceOption = {
   adminFee?: number;
   memberSlots?: number;
   adminIncluded?: boolean;
+  /** Jumlah akun BERBEDA (distinct) yang masih tersedia untuk customer ini.
+   *  Backend NEC-256 mengekspos field ini. Bila belum ada, gunakan `stock`
+   *  sebagai fallback (artinya 1 akun = 1 slot), tapi catat bahwa ini
+   *  tidak akurat untuk produk dengan sharing > 1.
+   *  Nilai ini HARUS dibatasi oleh backend: customer hanya bisa beli
+   *  max_distinct_accounts, bukan total slot. */
+  maxDistinctAccounts?: number;
 };
 
 export type SubscriptionProduct = {

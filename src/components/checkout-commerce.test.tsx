@@ -372,4 +372,26 @@ describe("CheckoutCommerceClient", () => {
     expect(await screen.findByText(/melebihi stok tersedia/)).toBeInTheDocument();
     expect(checkoutMock).not.toHaveBeenCalled();
   });
+
+  // NEC-257: error insufficient_distinct_accounts harus tampil apa adanya,
+  // BUKAN dipetakan ke "sudah berlangganan" (product_already_subscribed).
+  it("menampilkan error insufficient_distinct_accounts apa adanya dari server", async () => {
+    checkoutMock.mockRejectedValue(new ApiError("Stok akun berbeda tidak mencukupi. Tersedia 1 akun berbeda, Anda meminta 2.", 409, { code: "insufficient_distinct_accounts", available_accounts: 1, requested: 2 }));
+
+    render(<CheckoutCommerceClient />);
+    fireEvent.click(screen.getAllByRole("button", { name: "Bayar" })[0]);
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("Stok akun berbeda tidak mencukupi. Tersedia 1 akun berbeda, Anda meminta 2.");
+    expect(clearCartMock).not.toHaveBeenCalled();
+  });
+
+  it("tidak memetakan insufficient_distinct_accounts ke pesan langganan", async () => {
+    checkoutMock.mockRejectedValue(new ApiError("Stok akun berbeda tidak mencukupi. Tersedia 0 akun berbeda, Anda meminta 1.", 409, { code: "insufficient_distinct_accounts", available_accounts: 0, requested: 1 }));
+
+    render(<CheckoutCommerceClient />);
+    fireEvent.click(screen.getAllByRole("button", { name: "Bayar" })[0]);
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("Stok akun berbeda tidak mencukupi. Tersedia 0 akun berbeda, Anda meminta 1.");
+    expect(screen.queryByText(/sudah berlangganan/i)).not.toBeInTheDocument();
+  });
 });

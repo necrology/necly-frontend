@@ -166,6 +166,11 @@ export type ApiProductPrice = {
    */
   available_slots?: number;
   stock?: number;
+  /** Jumlah akun BERBEDA (distinct) yang masih bisa dibeli customer ini.
+   *  Backend NEC-256 mengekspos field ini. Bila belum ada, frontend
+   *  gunakan `available_slots` sebagai fallback (tidak akurat untuk
+   *  sharing > 1). */
+  max_distinct_accounts?: number;
 };
 
 export type ApiProduct = {

@@ -92,7 +92,10 @@ export function CartClient() {
           // Store membatasi jumlah dengan stok paket yang dipilih; tombol plus
           // harus memakai batas yang sama agar tidak terlihat aktif padahal
           // kliknya tidak mengubah apa pun.
-          const maxQuantity = item.selectedStock ?? item.stock;
+          // Prioritas: selectedMaxDistinctAccounts (akun berbeda) > selectedStock > stock (NEC-257).
+          const maxQuantity = (typeof item.selectedMaxDistinctAccounts === "number" && item.selectedMaxDistinctAccounts > 0)
+            ? item.selectedMaxDistinctAccounts
+            : (item.selectedStock ?? item.stock);
           return (
             <article className="card cart-item accent-blue" key={`${key}-${index}`}>
               <span className="cart-thumb" aria-hidden="true">{initials(item.name)}</span>

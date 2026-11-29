@@ -305,6 +305,15 @@ export function CheckoutCommerceClient() {
         return;
       }
 
+      if (code === "insufficient_distinct_accounts") {
+        // Backend mengembalikan pesan seperti:
+        // "Stok akun berbeda tidak mencukupi. Tersedia N akun berbeda, Anda meminta M."
+        // Tampilkan pesan server apa adanya — JANGAN dipetakan ke "sudah berlangganan".
+        const message = err instanceof ApiError ? err.message : err instanceof Error ? err.message : "Checkout gagal. Coba lagi.";
+        setError(message);
+        return;
+      }
+
       const message = err instanceof ApiError ? err.message : err instanceof Error ? err.message : "Checkout gagal. Coba lagi.";
       // Backend menolak kode voucher yang tidak dikenal pada saat pesanan dibuat;
       // tampilkan sebagai masalah voucher supaya jelas bagi pembeli.

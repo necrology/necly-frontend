@@ -16,6 +16,10 @@ export type CartProduct = {
   selectedDuration?: string;
   selectedPrice?: number;
   selectedStock?: number;
+  /** Jumlah akun BERBEDA (distinct) yang masih bisa dibeli customer ini.
+   *  Digunakan untuk membatasi quantity di stepper/checkout (NEC-257).
+   *  Bila backend belum mengirim, fallback ke selectedStock/stock. */
+  selectedMaxDistinctAccounts?: number;
   /** Jumlah perangkat yang dipilih pembeli di halaman detail produk (QA baris 38). */
   selectedDevice?: number;
 };
@@ -82,18 +86,21 @@ const initializer = (set: (partial: Partial<CartState> | ((state: CartState) => 
   replaceItems: (items) => set({ items }),
   setQuantity: (id, quantity) => set((state) => {
     const entry = state.items.find((e) => getItemKey(e) === id);
-    // Stok yang diketahui pasti: prioritas selectedStock (dari harga yang dipilih), lalu stock (dari produk).
-    // Jika keduanya tidak valid (<= 0), perlakukan sebagai "belum diketahui" — jangan izinkan naik,
-    // biarkan quantity apa adanya agar user tidak bisa melebihi batas yang tidak jelas.
+    // Prioritas batas: selectedMaxDistinctAccounts (akun berbeda) > selectedStock > stock.
+    // Batas akun berbeda adalah yang sebenarnya diperiksa backend (NEC-256/NEC-257).
+    const maxDistinct = entry?.selectedMaxDistinctAccounts;
     const knownStock = entry?.selectedStock ?? entry?.stock;
-    const hasValidStock = typeof knownStock === "number" && knownStock > 0;
+    const effectiveMax = (typeof maxDistinct === "number" && maxDistinct > 0)
+      ? maxDistinct
+      : (typeof knownStock === "number" && knownStock > 0 ? knownStock : null);
+    const hasValidMax = effectiveMax !== null;
     const currentQuantity = entry?.quantity ?? 1;
     let clampedQuantity: number;
-    if (hasValidStock) {
-      // Stok diketahui: clamp ke rentang 1..knownStock
-      clampedQuantity = Math.max(1, Math.min(quantity, knownStock));
+    if (hasValidMax) {
+      // Batas diketahui: clamp ke rentang 1..effectiveMax
+      clampedQuantity = Math.max(1, Math.min(quantity, effectiveMax));
     } else {
-      // Stok tidak diketahui: tidak boleh menaikkan quantity di atas nilai saat ini
+      // Batas tidak diketahui: tidak boleh menaikkan quantity di atas nilai saat ini
       clampedQuantity = Math.max(1, Math.min(quantity, currentQuantity));
     }
     return {
