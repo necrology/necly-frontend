@@ -56,11 +56,16 @@ const initializer = (set: (partial: Partial<CartState> | ((state: CartState) => 
   replaceItems: (items) => set({ items }),
   setQuantity: (id, quantity) => set((state) => {
     const entry = state.items.find((e) => getItemKey(e) === id);
-    const stock = entry?.selectedStock ?? entry?.stock ?? 1;
+    // Stok yang diketahui pasti: prioritas selectedStock (dari harga yang dipilih), lalu stock (dari produk).
+    // Jika keduanya tidak valid (<= 0), perlakukan sebagai "belum diketahui" — jangan izinkan naik,
+    // biarkan quantity apa adanya agar user tidak bisa melebihi batas yang tidak jelas.
+    const knownStock = entry?.selectedStock ?? entry?.stock;
+    const hasValidStock = typeof knownStock === "number" && knownStock > 0;
+    const clampedQuantity = hasValidStock ? Math.max(1, Math.min(quantity, knownStock)) : Math.max(1, quantity);
     return {
       items: state.items.map((entry) =>
         getItemKey(entry) === id
-          ? { ...entry, quantity: Math.max(1, Math.min(quantity, stock)) }
+          ? { ...entry, quantity: clampedQuantity }
           : entry,
       ),
     };

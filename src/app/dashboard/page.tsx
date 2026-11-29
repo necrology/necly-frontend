@@ -15,7 +15,7 @@ import { PageHeader } from "@/components/page-header";
 import { StatusBadge } from "@/components/status-badge";
 import { formatIDR } from "@/lib/money";
 import { adminApi, bootstrapAuth, DEMO_MODE } from "@/lib/api";
-import { mapApiDashboard, mapApiDashboardAnalytics, mapApiOrderToDashboardOrder } from "@/lib/admin-mappers";
+import { mapApiDashboard, mapApiDashboardAnalytics, mapApiOrderToDashboardOrder, mapApiInventoryAccountToManaged, isLowSlot } from "@/lib/admin-mappers";
 import type { AnalyticsRangeDays, DashboardAnalytics, DashboardOrder } from "@/lib/types";
 
 interface DashboardData {
@@ -209,15 +209,18 @@ export default function DashboardPage() {
           setLowSlotLoading(false);
           return;
         }
-        const inventory = await adminApi.listInventoryAccounts({ page: 1, per_page: 100 });
+        const [catalog, inventory] = await Promise.all([
+          adminApi.listProducts({ page: 1, per_page: 100 }),
+          adminApi.listInventoryAccounts({ page: 1, per_page: 100 }),
+        ]);
         if (cancelled) return;
-        // `remaining_slots` bisa absen pada respons lama. Akun tanpa field itu
-        // tidak boleh dihitung sebagai "slot menipis" — `?? 0` akan melaporkan
-        // alarm palsu untuk setiap akun yang field-nya hilang.
-        const lowSlotCount = (inventory.accounts ?? []).filter((account) => {
-          const remaining = account.remaining_slots;
-          return typeof remaining === "number" && remaining <= 1;
-        }).length;
+        const productsById = new Map(
+          ((catalog.products ?? []) as import("@/lib/api").ApiProduct[]).map((p) => [p.id, p.name]),
+        );
+        const managedAccounts = ((inventory.accounts ?? []) as import("@/lib/api").ApiInventoryAccount[]).map(
+          (acc) => mapApiInventoryAccountToManaged(acc, productsById.get(acc.product_id)),
+        );
+        const lowSlotCount = managedAccounts.filter(isLowSlot).length;
         setLowSlotAccounts(lowSlotCount);
       } catch {
         // Jika gagal, biarkan null sehingga banner tidak tampil

@@ -408,6 +408,26 @@ export function mapApiInventoryAccountToManaged(
   };
 }
 
+/**
+ * Cek apakah akun inventaris benar-benar kehabisan kapasitas (low slot).
+ *
+ * Logika: alarm hanya muncul ketika TIDAK ADA kapasitas yang bisa dijual.
+ * - available_slots > 0 → masih ada slot siap jual → BUKAN low slot
+ * - remaining_slots > 0 (atau dihitung dari sharing_limit - total_slots) → bisa buat slot baru → BUKAN low slot
+ * - Hanya low slot jika available_slots === 0 DAN remaining_slots <= 0
+ *
+ * Menangani field yang absen/tidak akurat (backend lama NEC-251):
+ * - Jika remaining_slots absen, hitung dari sharing_limit - total_slots
+ * - Jika available_slots absen, fallback ke 0 (konsevatif)
+ */
+export function isLowSlot(account: ManagedAccount): boolean {
+  const available = account.availableSlots ?? 0;
+  // Gunakan remainingSlots dari API jika ada, jika tidak hitung dari sharingLimit - totalSlots
+  const remaining = account.remainingSlots ?? Math.max(account.sharingLimit - account.totalSlots, 0);
+  // Low slot hanya jika benar-benar tidak ada kapasitas: tidak ada slot tersedia DAN tidak bisa buat baru
+  return available === 0 && remaining <= 0;
+}
+
 /** Normalisasi assignment slot tanpa pernah menyentuh kredensial akun. */
 export function mapApiInventorySlotAssignment(slot: ApiInventorySlot, now: Date = new Date()): ManagedSlot {
   const accessExpiresAt = slot.access_expires_at ?? null;

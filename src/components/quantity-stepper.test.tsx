@@ -31,7 +31,8 @@ describe("QuantityStepper", () => {
 
     rerender(<QuantityStepper value={5} min={1} max={5} onChange={onChange} />);
     expect(screen.getByRole("button", { name: "Kurangi jumlah" })).toBeEnabled();
-    expect(screen.getByRole("button", { name: "Tambah jumlah" })).toBeDisabled();
+    // Saat value >= max, aria-label berubah menjadi "Stok habis (maksimal X)"
+    expect(screen.getByRole("button", { name: "Stok habis (maksimal 5)" })).toBeDisabled();
   });
 
   it("menonaktifkan kedua tombol saat disabled diberikan", () => {
