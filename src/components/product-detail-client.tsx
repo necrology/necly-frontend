@@ -128,11 +128,21 @@ export function ProductDetailClient({ product }: { product: CommerceProduct }) {
     // dipesan (checkout.go). Memakai stok tingkat produk membuat keranjang
     // mengizinkan jumlah yang lebih besar daripada slot paket yang dipilih.
     const durationStock = duration.stock ?? product.stock;
-    addItem({ id: product.id, slug: product.slug, name: product.name, category: product.category, price: duration.price, stock: durationStock, accessType: product.accessType, product_price_id: duration.id, selectedDuration: duration.label, selectedPrice: duration.price, selectedStock: durationStock });
+    const durationMaxDistinct = duration.maxDistinctAccounts ?? durationStock;
+    addItem({ id: product.id, slug: product.slug, name: product.name, category: product.category, price: duration.price, stock: durationStock, accessType: product.accessType, product_price_id: duration.id, selectedDuration: duration.label, selectedPrice: duration.price, selectedStock: durationStock, selectedMaxDistinctAccounts: durationMaxDistinct });
     // Langsung ke checkout tanpa toast keranjang (NEC-250 PO A).
     setAdded(true);
     router.push("/checkout");
   };
+
+  // Info akun berbeda yang masih bisa dibeli (NEC-257).
+  // Backend NEC-256 akan mengekspos max_distinct_accounts per customer.
+  // Bila field belum ada, gunakan stock sebagai fallback.
+  // Tampilkan hanya saat customer sudah pernah beli produk ini
+  // (backend harus mengirim data ini; untuk sekarang simulasikan
+  // dengan menampilkan info bila maxDistinctAccounts < stock).
+  const showDistinctAccountsInfo = option.maxDistinctAccounts !== undefined &&
+    option.maxDistinctAccounts < (option.stock ?? product.stock);
 
   return (
     <div className={`commerce-product-detail-shell ${comingSoon ? "is-coming-soon" : ""}`}>
@@ -158,7 +168,14 @@ export function ProductDetailClient({ product }: { product: CommerceProduct }) {
             {comingSoon ? (
               <p className="commerce-coming-soon-banner" role="status"><Clock3 size={18} />Produk ini segera hadir. Pemesanan dibuka setelah tanggal rilis.</p>
             ) : (
-              <p className={`commerce-stock-ready ${inStock ? "" : "is-empty"}`}>{inStock ? <CheckCircle2 size={18} /> : <CircleAlert size={18} />}{inStock ? "Stok tersedia, langsung bisa diproses!" : "Stok habis, saat ini masuk daftar tunggu"}</p>
+              <>
+                <p className={`commerce-stock-ready ${inStock ? "" : "is-empty"}`}>{inStock ? <CheckCircle2 size={18} /> : <CircleAlert size={18} />}{inStock ? "Stok tersedia, langsung bisa diproses!" : "Stok habis, saat ini masuk daftar tunggu"}</p>
+                {showDistinctAccountsInfo && (
+                  <p className="commerce-distinct-accounts-info" role="status">
+                    <Info size={16} /> Anda sudah memiliki akun untuk produk ini. Masih bisa beli <strong>{option.maxDistinctAccounts}</strong> akun berbeda lagi.
+                  </p>
+                )}
+              </>
             )}
             <h2 ref={packageSectionRef}>Pilih Paket <span className="commerce-required" aria-hidden="true">*</span></h2>
             <button type="button" className={`commerce-package-option ${selectedPackage ? "selected" : ""}`} aria-pressed={selectedPackage} disabled={comingSoon} onClick={() => setSelectedPackage(true)}><span className="commerce-radio" /><span><strong>{product.packageName}</strong><small>{product.brand}</small></span><b>{formatRupiahLabel(option.price)} <small>/ bulan</small></b></button>

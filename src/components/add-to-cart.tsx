@@ -15,6 +15,7 @@ export function AddToCart({ product }: { product: SubscriptionProduct }) {
 
   const add = () => {
     if (!firstPriceOption) return;
+    const maxDistinct = firstPriceOption.maxDistinctAccounts ?? (firstPriceOption.stock ?? product.stock);
     addItem({
       id: product.id,
       slug: product.slug,
@@ -28,6 +29,7 @@ export function AddToCart({ product }: { product: SubscriptionProduct }) {
       selectedDuration: firstPriceOption.duration,
       selectedPrice: firstPriceOption.price,
       selectedStock: firstPriceOption.stock ?? product.stock,
+      selectedMaxDistinctAccounts: maxDistinct,
     });
     setAdded(true);
     window.setTimeout(() => setAdded(false), 1800);
