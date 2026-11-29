@@ -45,7 +45,15 @@ export function DashboardTopbar() {
   const [notificationsError, setNotificationsError] = useState("");
   const [notificationsSeenAt, setNotificationsSeenAt] = useState<string | null>(null);
   const notificationsRef = useRef<HTMLDivElement>(null);
+  const mountedRef = useRef(true);
   const canReadNotifications = DEMO_MODE || user?.role === "admin";
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   useEffect(() => {
     if (!profileOpen) return;
@@ -104,6 +112,7 @@ export function DashboardTopbar() {
     setNotificationsError("");
     try {
       const response = await adminApi.listNotifications({ page: 1, per_page: NOTIFICATION_FETCH_SIZE });
+      if (!mountedRef.current) return;
       if (!Array.isArray(response.notifications)) {
         throw new Error("invalid notification response");
       }
@@ -115,9 +124,10 @@ export function DashboardTopbar() {
         markNotificationsSeen(mapped[0]?.time ?? new Date().toISOString());
       }
     } catch {
+      if (!mountedRef.current) return;
       setNotificationsError("Gagal memuat notifikasi.");
     } finally {
-      setNotificationsLoading(false);
+      if (mountedRef.current) setNotificationsLoading(false);
     }
   }, [canReadNotifications]);
 

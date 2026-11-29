@@ -25,6 +25,10 @@ import {
   mapApiInventoryAccountToManaged,
   mapApiInventorySlotAssignment,
   isLowSlot,
+  hasSellableSlots,
+  hasSlotRows,
+  sellableSlotCount,
+  creatableSlotCount,
   type ManagedAccount,
   type ManagedSlot,
 } from "@/lib/admin-mappers";
@@ -51,6 +55,10 @@ type AccountFormState = {
   status: AccountStatus;
   expires: string;
   sharingLimit: string;
+  /** NEC-258: opsi membuat slot langsung saat akun dibuat. */
+  initialSlots: string;
+  /** Paket untuk slot awal; dipakai backend NEC-258. */
+  initialPriceId: string;
   otpSecret: string;
   clearOtp: boolean;
 };
@@ -156,6 +164,41 @@ function daysLabel(days: number | null) {
   return `${days} hari lagi`;
 }
 
+/**
+ * Headroom pembuatan tidak sama dengan stok siap jual. Pakai `creatable_slots`
+ * dari NEC-258 bila tersedia; untuk payload lama turunkan dari batas sharing
+ * dikurangi baris slot yang sudah ada. Untuk akun tanpa slot, tampilkan angka
+ * headroom apa adanya sesuai kontrak NEC-259.
+ */
+function slotCapacityLabel(account: ManagedAccount) {
+  const sellable = Math.max(sellableSlotCount(account), 0);
+  const headroom = creatableSlotCount(account);
+  if (sellable === 0) {
+    return headroom > 0 ? `0 siap jual · ${headroom} kuota belum dibuat` : "0 siap jual";
+  }
+  return headroom > 0 ? `${sellable} siap jual · ${headroom} kuota belum dibuat` : `${sellable} siap jual`;
+}
+
+function slotStatusBadge(account: ManagedAccount) {
+  if (!isLowSlot(account)) return null;
+  if (creatableSlotCount(account) <= 0) {
+    return { label: "Kapasitas penuh — siapkan atau beli akun baru", tone: "status-warning" };
+  }
+  return {
+    label: hasSlotRows(account) ? "Tidak ada slot siap jual — buat slot dulu" : "Belum ada slot — buat slot dulu",
+    tone: "status-danger",
+  };
+}
+
+/** Boleh membuat slot bila akun aktif, tidak perlu review, dan masih punya headroom. */
+function canCreateSlots(account: ManagedAccount) {
+  if (account.needsReview) return false;
+  if (account.status !== "active") return false;
+  if (account.daysRemaining !== null && account.daysRemaining <= 0) return false;
+  if (typeof account.canCreateSlots === "boolean") return account.canCreateSlots;
+  return creatableSlotCount(account) > 0;
+}
+
 function paymentLabel(value?: string | null) {
   if (!value) return "—";
   return value;
@@ -256,7 +299,11 @@ function buildDemoAccounts(): ManagedAccount[] {
       totalSlots,
       availableSlots: totalSlots - usedSlots,
       usedSlots,
-      remainingSlots: Math.max(sharingLimit - totalSlots, 0),
+      remainingSlots: Math.max(sharingLimit - usedSlots, 0),
+      sellableSlots: totalSlots - usedSlots,
+      creatableSlots: Math.max(sharingLimit - totalSlots, 0),
+      canCreateSlots: totalSlots < sharingLimit,
+      hasSlots: totalSlots > 0,
       assignedUsers: usedSlots,
       otpConfigured: index % 2 === 0,
       accountEmail: `akun${index + 1}@necly.test`,
@@ -525,6 +572,8 @@ export default function AccountsPage() {
       status: "active",
       expires: "",
       sharingLimit: "1",
+      initialSlots: "0",
+      initialPriceId: products[0]?.prices[0]?.id ?? "",
       otpSecret: "",
       clearOtp: false,
     });
@@ -546,6 +595,8 @@ export default function AccountsPage() {
       status: (account.status as AccountStatus) ?? "active",
       expires: toDateInput(account.expiresAt),
       sharingLimit: String(account.sharingLimit),
+      initialSlots: "0",
+      initialPriceId: "",
       otpSecret: "",
       clearOtp: false,
     });
@@ -594,6 +645,18 @@ export default function AccountsPage() {
       return;
     }
 
+    const initialSlots = form.mode === "create" ? Number(form.initialSlots || "0") : 0;
+    if (form.mode === "create") {
+      if (!Number.isInteger(initialSlots) || initialSlots < 0 || initialSlots > sharingLimit) {
+        setFormError(`Jumlah slot awal harus berupa angka bulat antara 0 dan ${sharingLimit}.`);
+        return;
+      }
+      if (initialSlots > 0 && !form.initialPriceId) {
+        setFormError("Pilih paket untuk slot awal agar akun langsung bisa dijual.");
+        return;
+      }
+    }
+
     setSubmitting(true);
     try {
       if (form.mode === "create") {
@@ -607,6 +670,10 @@ export default function AccountsPage() {
         if (mailboxAppPassword) payload.mailbox_app_password = mailboxAppPassword;
         if (form.expires) payload.expires_at = toExpiresAt(form.expires);
         if (form.otpSecret.trim()) payload.otp_secret = form.otpSecret.trim();
+        if (initialSlots > 0) {
+          payload.initial_slots = initialSlots;
+          payload.product_price_id = form.initialPriceId;
+        }
 
         if (DEMO_MODE) {
           const product = products.find((item) => item.id === form.productId);
@@ -620,10 +687,14 @@ export default function AccountsPage() {
               expiresAt: form.expires ? toExpiresAt(form.expires) : null,
               daysRemaining: null,
               sharingLimit,
-              totalSlots: 0,
-              availableSlots: 0,
+              totalSlots: initialSlots,
+              availableSlots: initialSlots,
               usedSlots: 0,
               remainingSlots: sharingLimit,
+              sellableSlots: initialSlots,
+              creatableSlots: Math.max(sharingLimit - initialSlots, 0),
+              canCreateSlots: initialSlots < sharingLimit,
+              hasSlots: initialSlots > 0,
               assignedUsers: 0,
               otpConfigured: Boolean(form.otpSecret.trim()),
               accountEmail,
@@ -650,6 +721,32 @@ export default function AccountsPage() {
               ...(form.expires ? { expires_at: toExpiresAt(form.expires) } : {}),
               ...(form.otpSecret.trim() ? { otp_secret: form.otpSecret.trim() } : {}),
             });
+          }
+          // NEC-258: backend yang mendukung `initial_slots` langsung membuat slot.
+          // Backend lama mengabaikannya, jadi verifikasi lewat GET sebelum membuat
+          // slot lewat endpoint terpisah agar tidak terjadi slot ganda.
+          if (initialSlots > 0) {
+            try {
+              const persisted = await adminApi.getInventoryAccount(created.id);
+              const persistedTotal = persisted.total_slots ?? 0;
+              const persistedSellable = typeof persisted.sellable_slots === "number"
+                ? persisted.sellable_slots
+                : persisted.available_slots ?? 0;
+              if (persistedTotal === 0 && persistedSellable === 0) {
+                await adminApi.createInventorySlots({
+                  product_price_id: form.initialPriceId,
+                  quantity: initialSlots,
+                  inventory_account_id: created.id,
+                });
+              }
+            } catch (slotError) {
+              closeForm();
+              await refreshAccounts();
+              setActionError(
+                `Akun "${label}" dibuat, tetapi slot awal belum dapat dipastikan: ${describeAccountError(slotError, "slot")} Gunakan tombol "Tambah slot" untuk mencoba lagi.`,
+              );
+              return;
+            }
           }
           // POST selalu membuat akun aktif; kontrak tidak menerima `status`.
           if (form.status !== "active" && created?.id) {
@@ -862,10 +959,11 @@ export default function AccountsPage() {
       setSlotForm({ ...slotForm, error: "Jumlah kuota akun harus berupa angka bulat minimal 1." });
       return;
     }
-    if (quantity > account.remainingSlots) {
+    const creatable = creatableSlotCount(account);
+    if (quantity > creatable) {
       setSlotForm({
         ...slotForm,
-        error: `Jumlah melebihi sisa kapasitas akun (${account.remainingSlots} kuota).`,
+        error: `Jumlah melebihi headroom pembuatan akun (${creatable} kuota).`,
       });
       return;
     }
@@ -881,7 +979,11 @@ export default function AccountsPage() {
                   ...item,
                   totalSlots: item.totalSlots + quantity,
                   availableSlots: item.availableSlots + quantity,
-                  remainingSlots: Math.max(item.remainingSlots - quantity, 0),
+                  remainingSlots: item.remainingSlots,
+                  sellableSlots: Math.max(sellableSlotCount(item) + quantity, 0),
+                  creatableSlots: Math.max(creatableSlotCount(item) - quantity, 0),
+                  canCreateSlots: creatableSlotCount(item) - quantity > 0,
+                  hasSlots: true,
                 }
               : item,
           ),
@@ -927,6 +1029,7 @@ export default function AccountsPage() {
 
   const detailAccount = detail.account;
   const detailProduct = detailAccount ? products.find((product) => product.id === detailAccount.productId) : null;
+  const formProduct = form ? products.find((product) => product.id === form.productId) : null;
   const slotAccount = slotForm ? accounts.find((account) => account.id === slotForm.accountId) : null;
   const users = detail.slots.filter((slot) => slot.name || slot.email || slot.orderNumber);
   const history = detailAccount ? historyFor(detailAccount, detail.slots) : [];
@@ -935,7 +1038,7 @@ export default function AccountsPage() {
     <div className="dashboard-page">
       <PageHeader
         title="Manajemen akun"
-        description="Lihat akun yang dijual, pengguna yang tertaut, sisa masa aktif, kapasitas sharing, dan kode OTP."
+        description="Lihat akun yang dijual, pengguna tertaut, masa aktif, kapasitas siap jual, headroom pembuatan slot, dan kode OTP."
         actions={
           <button className="button button-primary button-sm" type="button" onClick={openCreateForm}>
             <Plus size={13} /> Tambah akun
@@ -1010,7 +1113,14 @@ export default function AccountsPage() {
                     inputId="account-product"
                     ariaLabel="Produk"
                     value={form.productId}
-                    onChange={(value) => setForm({ ...form, productId: value })}
+                    onChange={(value) => {
+                      const nextProduct = products.find((product) => product.id === value);
+                      setForm({
+                        ...form,
+                        productId: value,
+                        initialPriceId: nextProduct?.prices[0]?.id ?? "",
+                      });
+                    }}
                     placeholder="Pilih produk"
                     required
                     options={products.map((product) => ({ value: product.id, label: product.name }))}
@@ -1139,6 +1249,54 @@ export default function AccountsPage() {
                 />
                 <p className="muted" style={{ margin: 0, fontSize: 11 }}>Satu akun maksimal untuk 5 pengguna.</p>
               </div>
+
+              {form.mode === "create" && (
+                <>
+                  <div className="field">
+                    <label className="label" htmlFor="account-initial-slots">Slot awal siap jual</label>
+                    <input
+                      className="input"
+                      id="account-initial-slots"
+                      type="number"
+                      min="0"
+                      max={form.sharingLimit || 1}
+                      value={form.initialSlots}
+                      onChange={(event) => {
+                        const nextSlots = event.target.value;
+                        setForm({
+                          ...form,
+                          initialSlots: nextSlots,
+                          initialPriceId:
+                            Number(nextSlots) > 0 && !form.initialPriceId
+                              ? formProduct?.prices[0]?.id ?? ""
+                              : form.initialPriceId,
+                        });
+                      }}
+                    />
+                    <p className="muted" style={{ margin: 0, fontSize: 11 }}>
+                      Opsional. Buat slot langsung saat akun dibuat agar tidak terjebak dua langkah.
+                    </p>
+                  </div>
+
+                  {Number(form.initialSlots || 0) > 0 && (
+                    <div className="field">
+                      <label className="label" htmlFor="account-initial-price">Paket slot awal</label>
+                      <SearchableSelect
+                        inputId="account-initial-price"
+                        ariaLabel="Paket slot awal"
+                        value={form.initialPriceId}
+                        onChange={(value) => setForm({ ...form, initialPriceId: value })}
+                        placeholder="Pilih paket"
+                        required
+                        options={(formProduct?.prices ?? []).map((price) => ({ value: price.id, label: price.label }))}
+                      />
+                      <p className="muted" style={{ margin: 0, fontSize: 11 }}>
+                        Slot awal akan memakai paket ini. Bila produk belum punya paket aktif, kosongkan slot awal.
+                      </p>
+                    </div>
+                  )}
+                </>
+              )}
 
               <div className="field">
                 <label className="label" htmlFor="account-expiry">Kedaluwarsa akun</label>
@@ -1300,7 +1458,7 @@ export default function AccountsPage() {
 
       {slotForm && (
         <Modal
-          title={`Tambah kuota akun — ${slotForm.label}`}
+          title={`Tambah slot — ${slotForm.label}`}
           size="sm"
           onClose={() => setSlotForm(null)}
           footer={
@@ -1312,14 +1470,14 @@ export default function AccountsPage() {
                 className="button button-primary"
                 type="submit"
                 form="slot-form"
-                disabled={submitting || !slotAccount || slotAccount.remainingSlots === 0}
+                disabled={submitting || !slotAccount || !canCreateSlots(slotAccount)}
               >
-                {submitting ? "Menyimpan…" : "Simpan kuota"}
+                {submitting ? "Menyimpan…" : "Simpan slot"}
               </button>
             </>
           }
         >
-          <form id="slot-form" onSubmit={submitSlot} aria-label={`Form tambah kuota akun ${slotForm.label}`}>
+          <form id="slot-form" onSubmit={submitSlot} aria-label={`Form tambah slot ${slotForm.label}`}>
             <div className="form-grid">
               <div className="field">
                 <label className="label" htmlFor="slot-price">Paket</label>
@@ -1334,27 +1492,27 @@ export default function AccountsPage() {
                     (price) => ({ value: price.id, label: price.label }),
                   )}
                 />
-                {slotAccount && slotAccount.remainingSlots === 0 && (
+                {slotAccount && creatableSlotCount(slotAccount) === 0 && (
                   <p className="muted" style={{ margin: 0, fontSize: 11 }}>
-                    Sisa kapasitas akun ini 0. Naikkan limit sharing terlebih dahulu.
+                    Headroom pembuatan akun ini 0. Naikkan limit sharing terlebih dahulu.
                   </p>
                 )}
               </div>
               <div className="field">
-                <label className="label" htmlFor="slot-quantity">Jumlah kuota akun</label>
+                <label className="label" htmlFor="slot-quantity">Jumlah slot</label>
                 <input
                   className="input"
                   id="slot-quantity"
                   type="number"
                   min="1"
-                  max={slotAccount?.remainingSlots ?? 1}
+                  max={slotAccount ? Math.max(creatableSlotCount(slotAccount), 1) : 1}
                   value={slotForm.quantity}
                   onChange={(event) => setSlotForm({ ...slotForm, quantity: event.target.value, error: "" })}
                   required
                 />
                 {slotAccount && (
                   <p className="muted" style={{ margin: 0, fontSize: 11 }}>
-                    Sisa kapasitas: {slotAccount.remainingSlots} kuota dari limit {slotAccount.sharingLimit}.
+                    Headroom pembuatan: {creatableSlotCount(slotAccount)} kuota dari limit {slotAccount.sharingLimit}.
                   </p>
                 )}
               </div>
@@ -1445,11 +1603,15 @@ export default function AccountsPage() {
                           Perlu review
                         </span>
                       )}
-                      {isLowSlot(account) && (
-                        <span className="badge badge-dot status-warning" style={{ marginTop: 4 }}>
-                          Kapasitas penuh — siapkan atau beli akun baru
-                        </span>
-                      )}
+                      {(() => {
+                        const badge = slotStatusBadge(account);
+                        if (!badge) return null;
+                        return (
+                          <span className={`badge badge-dot ${badge.tone}`} style={{ marginTop: 4 }}>
+                            {badge.label}
+                          </span>
+                        );
+                      })()}
                     </td>
                     <td><StatusBadge status={account.status} /></td>
                     <td>
@@ -1463,7 +1625,7 @@ export default function AccountsPage() {
                     </td>
                     <td>
                       <span className="tabular">{account.usedSlots}/{account.sharingLimit}</span>
-                      <span className="muted"> · sisa {account.remainingSlots}</span>
+                      <span className="muted"> · {slotCapacityLabel(account)}</span>
                       <div
                         className="inventory-bar"
                         role="progressbar"
@@ -1496,6 +1658,17 @@ export default function AccountsPage() {
                     </td>
                     <td>
                       <div className="table-actions">
+                        {isLowSlot(account) && canCreateSlots(account) && (
+                          <button
+                            className="button button-primary button-sm"
+                            type="button"
+                            onClick={() => openSlotForm(account)}
+                            title="Buat slot agar akun bisa dijual"
+                            aria-label={`Buat slot untuk ${account.label}`}
+                          >
+                            <Plus size={12} /> Tambah slot
+                          </button>
+                        )}
                         <button
                           className="table-action"
                           type="button"
@@ -1555,20 +1728,22 @@ export default function AccountsPage() {
               {detailAccount && (
                 <>
                   <button
-                    className="button button-secondary button-sm"
+                    className={`button ${hasSellableSlots(detailAccount) ? "button-secondary" : "button-primary"} button-sm`}
                     type="button"
                     onClick={() => openSlotForm(detailAccount)}
-                    disabled={detailAccount.needsReview || !detailAccount.sellable || detailAccount.remainingSlots === 0}
+                    disabled={!canCreateSlots(detailAccount)}
                     title={
                       detailAccount.needsReview
-                        ? "Akun perlu review: turunkan limit sharing ke 5 atau kurang sebelum menambah kuota akun."
-                        : detailAccount.remainingSlots === 0
+                        ? "Akun perlu review: turunkan limit sharing ke 5 atau kurang sebelum menambah slot."
+                        : creatableSlotCount(detailAccount) === 0
                           ? "Kapasitas akun sudah penuh."
-                          : undefined
+                          : !hasSellableSlots(detailAccount)
+                            ? "Akun belum punya slot siap jual. Buat slot sekarang."
+                            : undefined
                     }
-                    aria-label={`Tambah kuota akun ke ${detailAccount.label}`}
+                    aria-label={`Tambah slot akun ke ${detailAccount.label}`}
                   >
-                    <Plus size={12} /> Tambah kuota
+                    <Plus size={12} /> Tambah slot
                   </button>
                   <button
                     className="button button-secondary button-sm"
@@ -1607,7 +1782,7 @@ export default function AccountsPage() {
                     {detailAccount.usedSlots}/{detailAccount.sharingLimit} kuota akun
                   </div>
                   <span className="muted">
-                    {detailAccount.assignedUsers} pengguna · sisa {detailAccount.remainingSlots}
+                    {detailAccount.assignedUsers} pengguna · {slotCapacityLabel(detailAccount)}
                   </span>
                 </div>
                 <div>
@@ -1632,6 +1807,16 @@ export default function AccountsPage() {
                 <div className="notice" role="alert" style={{ marginBottom: 18, color: "var(--danger)" }}>
                   Akun ini melebihi batas lima pengguna dari aturan lama. Kuota akun yang sudah terjual tetap aman,
                   tetapi penambahan kuota akun dinonaktifkan sampai limit sharing diturunkan ke 5 atau kurang.
+                </div>
+              )}
+
+              {!hasSellableSlots(detailAccount) && (
+                <div className="notice" role="status" style={{ marginBottom: 18 }}>
+                  <strong>Akun ini belum siap jual.</strong>{" "}
+                  {hasSlotRows(detailAccount)
+                    ? "Semua slot sedang terpakai atau dipesan."
+                    : "Belum ada slot pada akun ini."}{" "}
+                  Buat slot terlebih dahulu agar pesanan bisa dilayani.
                 </div>
               )}
 

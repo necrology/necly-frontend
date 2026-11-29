@@ -9,6 +9,10 @@ import {
   mapApiUserToCustomer,
   mapApiProductToSubscriptionProduct,
   isLowSlot,
+  sellableSlotCount,
+  creatableSlotCount,
+  hasSellableSlots,
+  hasSlotRows,
 } from "./admin-mappers";
 import { ORDER_STATUS_OPTIONS, orderStatusLabel } from "./order-status";
 import type { ApiInventoryAccount, ApiInventorySlot, ApiOrder, ApiUser } from "./api";
@@ -288,6 +292,10 @@ describe("kontrak Manajemen akun Fase 2 NEC-96", () => {
       available_slots: 2,
       used_slots: 2,
       remaining_slots: 1,
+      sellable_slots: 2,
+      creatable_slots: 1,
+      can_create_slots: true,
+      has_slots: true,
       assigned_users: 2,
       otp_configured: true,
       account_email: "akun-utama@necly.test",
@@ -304,6 +312,10 @@ describe("kontrak Manajemen akun Fase 2 NEC-96", () => {
       sharingLimit: 5,
       usedSlots: 2,
       remainingSlots: 1,
+      sellableSlots: 2,
+      creatableSlots: 1,
+      canCreateSlots: true,
+      hasSlots: true,
       assignedUsers: 2,
       otpConfigured: true,
       accountEmail: "akun-utama@necly.test",
@@ -458,16 +470,18 @@ describe("isLowSlot", () => {
     expect(isLowSlot(account)).toBe(true);
   });
 
-  it("mengembalikan true saat remaining_slots absen tapi sharing_limit sudah tercapai", () => {
-    // remainingSlots absen (undefined), dihitung dari sharingLimit - totalSlots = 5 - 5 = 0
+  it("mengembalikan true saat remaining_slots absen tapi tidak ada slot siap jual", () => {
     const account = { ...baseAccount, availableSlots: 0, usedSlots: 5, totalSlots: 5, remainingSlots: undefined as any };
     expect(isLowSlot(account)).toBe(true);
   });
 
-  it("mengembalikan false saat remaining_slots absen tapi masih bisa buat slot baru", () => {
-    // remainingSlots absen, tapi sharingLimit - totalSlots = 5 - 3 = 2 > 0
-    const account = { ...baseAccount, availableSlots: 0, usedSlots: 3, totalSlots: 3, remainingSlots: undefined as any };
-    expect(isLowSlot(account)).toBe(false);
+  it("mengembalikan true saat available_slots = 0 meski masih punya headroom pembuatan", () => {
+    // Kasus produksi NEC-259: total_slots=0, available_slots=0, remaining_slots=5.
+    const account = { ...baseAccount, availableSlots: 0, usedSlots: 0, totalSlots: 0, remainingSlots: 5, sellableSlots: 0, hasSlots: false };
+    expect(isLowSlot(account)).toBe(true);
+    expect(sellableSlotCount(account)).toBe(0);
+    expect(hasSellableSlots(account)).toBe(false);
+    expect(hasSlotRows(account)).toBe(false);
   });
 
   it("mengembalikan false saat available_slots > 0 meski remaining_slots = 0 (backend bug NEC-251)", () => {
@@ -476,9 +490,23 @@ describe("isLowSlot", () => {
     expect(isLowSlot(account)).toBe(false);
   });
 
-  it("mengembalikan false saat available_slots dan remaining_slots keduanya absen (akun baru)", () => {
-    // Akun baru: availableSlots dan remainingSlots absen, tapi sharingLimit - totalSlots = 5 - 0 = 5 > 0
+  it("mengembalikan true saat available_slots dan remaining_slots keduanya absen (akun baru)", () => {
+    // Tanpa slot, akun baru tidak bisa melayani order meski secara teori bisa membuat slot.
     const account = { ...baseAccount, availableSlots: undefined as any, usedSlots: 0, totalSlots: 0, remainingSlots: undefined as any };
-    expect(isLowSlot(account)).toBe(false);
+    expect(isLowSlot(account)).toBe(true);
+  });
+
+  it("menghitung headroom pembuatan dari total slot, bukan stok siap jual", () => {
+    expect(creatableSlotCount({ ...baseAccount, totalSlots: 0, availableSlots: 0, remainingSlots: 5 })).toBe(5);
+    expect(creatableSlotCount({ ...baseAccount, totalSlots: 3, availableSlots: 2, remainingSlots: 2 })).toBe(2);
+    expect(creatableSlotCount({ ...baseAccount, totalSlots: 5, availableSlots: 5, remainingSlots: 5 })).toBe(0);
+  });
+
+  it("memprioritaskan sellable_slots dari NEC-258 di atas available_slots", () => {
+    const denganStokEksplisit = { ...baseAccount, availableSlots: 0, sellableSlots: 2, hasSlots: true };
+    expect(isLowSlot(denganStokEksplisit)).toBe(false);
+
+    const tanpaStokEksplisit = { ...baseAccount, availableSlots: 2, sellableSlots: 0, hasSlots: true };
+    expect(isLowSlot(tanpaStokEksplisit)).toBe(true);
   });
 });

@@ -314,9 +314,19 @@ export type ManagedAccount = {
   daysRemaining: number | null;
   sharingLimit: number;
   totalSlots: number;
+  /** Jumlah slot yang benar-benar siap dijual, bukan headroom pembuatan. */
   availableSlots: number;
   usedSlots: number;
+  /** Headroom kapasitas (bukan stok siap jual). */
   remainingSlots: number;
+  /** NEC-258: turunan eksplisit backend untuk slot siap jual. */
+  sellableSlots?: number;
+  /** NEC-258: headroom pembuatan slot baru. */
+  creatableSlots?: number;
+  /** NEC-258: apakah backend mengizinkan pembuatan slot baru. */
+  canCreateSlots?: boolean;
+  /** NEC-258: apakah akun punya baris slot sama sekali. */
+  hasSlots?: boolean;
   assignedUsers: number;
   otpConfigured: boolean;
   /** Email akun dari API, aman ditampilkan (bukan password). */
@@ -349,6 +359,12 @@ export type ManagedSlot = {
   updatedAt: string | null;
 };
 
+/** Headroom pembuatan untuk payload lama tanpa `creatable_slots`. */
+function legacyCreatableSlots(sharingLimit: number, totalSlots: number): number {
+  const limit = Math.min(Math.max(sharingLimit || 1, 1), 5);
+  return Math.max(limit - (totalSlots || 0), 0);
+}
+
 function daysUntil(value: string | null | undefined, now: Date): number | null {
   if (!value) return null;
   const expires = new Date(value);
@@ -369,8 +385,26 @@ export function mapApiInventoryAccountToManaged(
   const sharingLimit = account.sharing_limit ?? 1;
   const totalSlots = account.total_slots ?? 0;
   const availableSlots = account.available_slots ?? 0;
+  // NEC-258 mengirim `sellable_slots` eksplisit. Backend lama tidak memilikinya;
+  // `available_slots` sudah berarti slot siap jual sehingga aman dipakai sebagai
+  // fallback. Jangan pernah memakai `sharing_limit` untuk mengarang angka jual.
+  const sellableSlots = typeof account.sellable_slots === "number"
+    ? account.sellable_slots
+    : availableSlots;
+  const hasSlots = typeof account.has_slots === "boolean"
+    ? account.has_slots
+    : sellableSlots > 0 || totalSlots > 0;
   const usedSlots = account.used_slots ?? Math.max(totalSlots - availableSlots, 0);
   const remainingSlots = account.remaining_slots ?? Math.max(sharingLimit - totalSlots, 0);
+  // `remaining_slots` lama mencakup slot siap jual, jadi headroom pembuatan
+  // dihitung dari batas efektif dikurangi baris slot yang sudah ada. Backend
+  // NEC-258 mengirim `creatable_slots` eksplisit.
+  const creatableSlots = typeof account.creatable_slots === "number"
+    ? Math.max(account.creatable_slots, 0)
+    : legacyCreatableSlots(account.sharing_limit ?? 1, totalSlots);
+  const canCreateSlots = typeof account.can_create_slots === "boolean"
+    ? account.can_create_slots
+    : creatableSlots > 0;
   const expiresAt = account.expires_at ?? null;
   const daysRemaining =
     typeof account.days_remaining === "number" ? account.days_remaining : daysUntil(expiresAt, now);
@@ -395,6 +429,10 @@ export function mapApiInventoryAccountToManaged(
     availableSlots,
     usedSlots,
     remainingSlots,
+    sellableSlots,
+    creatableSlots,
+    canCreateSlots,
+    hasSlots,
     assignedUsers: account.assigned_users ?? usedSlots,
     otpConfigured: account.otp_configured === true,
     accountEmail: account.account_email?.trim() || null,
@@ -409,23 +447,38 @@ export function mapApiInventoryAccountToManaged(
 }
 
 /**
- * Cek apakah akun inventaris benar-benar kehabisan kapasitas (low slot).
- *
- * Logika: alarm hanya muncul ketika TIDAK ADA kapasitas yang bisa dijual.
- * - available_slots > 0 → masih ada slot siap jual → BUKAN low slot
- * - remaining_slots > 0 (atau dihitung dari sharing_limit - total_slots) → bisa buat slot baru → BUKAN low slot
- * - Hanya low slot jika available_slots === 0 DAN remaining_slots <= 0
- *
- * Menangani field yang absen/tidak akurat (backend lama NEC-251):
- * - Jika remaining_slots absen, hitung dari sharing_limit - total_slots
- * - Jika available_slots absen, fallback ke 0 (konsevatif)
+ * Jumlah slot yang benar-benar bisa dijual. Utamakan field eksplisit NEC-258,
+ * lalu turun ke `available_slots`. `sharing_limit` / `remaining_slots` tidak
+ * pernah dipakai karena keduanya menjawab kapasitas, bukan stok.
+ */
+export function sellableSlotCount(account: ManagedAccount): number {
+  return typeof account.sellableSlots === "number" ? account.sellableSlots : (account.availableSlots ?? 0);
+}
+
+/** Apakah akun punya kapasitas siap jual untuk melayani order. */
+export function hasSellableSlots(account: ManagedAccount): boolean {
+  return sellableSlotCount(account) > 0;
+}
+
+/** Headroom pembuatan slot, bukan stok siap jual. */
+export function creatableSlotCount(account: ManagedAccount): number {
+  if (typeof account.creatableSlots === "number") return Math.max(account.creatableSlots, 0);
+  return legacyCreatableSlots(account.sharingLimit, account.totalSlots);
+}
+
+/** Apakah akun memiliki baris slot sama sekali (dipakai untuk badge UI). */
+export function hasSlotRows(account: ManagedAccount): boolean {
+  if (typeof account.hasSlots === "boolean") return account.hasSlots;
+  return sellableSlotCount(account) > 0 || (account.totalSlots ?? 0) > 0;
+}
+
+/**
+ * Alarm low slot berbunyi saat TIDAK ADA slot siap jual, terlepas dari sisa
+ * headroom pembuatan. Akun dengan `available_slots = 0` dan
+ * `remaining_slots = 5` tetap low slot: ia belum bisa melayani apa pun.
  */
 export function isLowSlot(account: ManagedAccount): boolean {
-  const available = account.availableSlots ?? 0;
-  // Gunakan remainingSlots dari API jika ada, jika tidak hitung dari sharingLimit - totalSlots
-  const remaining = account.remainingSlots ?? Math.max(account.sharingLimit - account.totalSlots, 0);
-  // Low slot hanya jika benar-benar tidak ada kapasitas: tidak ada slot tersedia DAN tidak bisa buat baru
-  return available === 0 && remaining <= 0;
+  return !hasSellableSlots(account);
 }
 
 /** Normalisasi assignment slot tanpa pernah menyentuh kredensial akun. */
