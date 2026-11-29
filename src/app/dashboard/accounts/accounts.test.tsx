@@ -155,6 +155,42 @@ describe("Halaman Manajemen akun (NEC-98)", () => {
     expect(within(legacyRow as HTMLElement).getByText("Perlu review")).toBeInTheDocument();
   });
 
+  it("membedakan kapasitas siap jual dari headroom pembuatan slot", async () => {
+    mockAccounts([
+      {
+        ...ACCOUNT,
+        id: "acc-no-slot",
+        label: "Akun tanpa slot",
+        total_slots: 0,
+        available_slots: 0,
+        used_slots: 0,
+        remaining_slots: 5,
+        sellable_slots: 0,
+        creatable_slots: 5,
+        can_create_slots: true,
+        has_slots: false,
+        assigned_users: 0,
+        sellable: true,
+      },
+    ]);
+
+    render(<AccountsPage />);
+    await screen.findByText("Akun tanpa slot");
+
+    const row = screen.getByText("Akun tanpa slot").closest("tr");
+    expect(row).not.toBeNull();
+    expect(row?.textContent).toContain("0 siap jual · 5 kuota belum dibuat");
+    expect(row?.textContent).not.toMatch(/sisa\s*5/i);
+    expect(within(row as HTMLElement).getByText("Belum ada slot — buat slot dulu")).toBeInTheDocument();
+
+    const quickAction = within(row as HTMLElement).getByRole("button", { name: "Buat slot untuk Akun tanpa slot" });
+    expect(quickAction).toBeEnabled();
+    fireEvent.click(quickAction);
+
+    const quantity = await screen.findByLabelText("Jumlah slot");
+    expect(quantity).toHaveAttribute("max", "5");
+  });
+
   it("memuat detail akun dengan user tertaut, order, dan sisa masa akses", async () => {
     render(<AccountsPage />);
     await screen.findByText("Akun utama");
@@ -198,6 +234,60 @@ describe("Halaman Manajemen akun (NEC-98)", () => {
     expect(createAccountMock.mock.calls[0]?.[0]).not.toHaveProperty("imap_host");
     await screen.findByText(/Akun "Akun baru" dibuat/);
     expect(screen.queryByDisplayValue("kata-sandi")).not.toBeInTheDocument();
+  });
+
+  it("membuat slot awal langsung dari form tambah akun", async () => {
+    render(<AccountsPage />);
+    await screen.findByText("Akun utama");
+
+    fireEvent.click(screen.getByRole("button", { name: "Tambah akun" }));
+    fireEvent.change(screen.getByLabelText("Label akun"), { target: { value: "Akun langsung jual" } });
+    fireEvent.change(screen.getByLabelText("Email akun"), { target: { value: "jual@necly.id" } });
+    fireEvent.change(screen.getByLabelText("Kata sandi akun"), { target: { value: "sandi-jual" } });
+    fireEvent.change(screen.getByLabelText("Limit sharing"), { target: { value: "3" } });
+    fireEvent.change(screen.getByLabelText("Slot awal siap jual"), { target: { value: "2" } });
+    fireEvent.click(screen.getByRole("button", { name: "Simpan akun" }));
+
+    await waitFor(() => expect(createAccountMock).toHaveBeenCalledTimes(1));
+    expect(createAccountMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        product_id: "prd-1",
+        label: "Akun langsung jual",
+        sharing_limit: 3,
+        initial_slots: 2,
+        product_price_id: "price-1",
+      }),
+    );
+    expect(createSlotsMock).not.toHaveBeenCalled();
+  });
+
+  it("membuat slot lewat endpoint terpisah bila backend lama mengabaikan initial_slots", async () => {
+    getAccountMock.mockResolvedValueOnce({
+      ...ACCOUNT,
+      total_slots: 0,
+      available_slots: 0,
+      used_slots: 0,
+      remaining_slots: 3,
+    });
+
+    render(<AccountsPage />);
+    await screen.findByText("Akun utama");
+
+    fireEvent.click(screen.getByRole("button", { name: "Tambah akun" }));
+    fireEvent.change(screen.getByLabelText("Label akun"), { target: { value: "Akun fallback" } });
+    fireEvent.change(screen.getByLabelText("Email akun"), { target: { value: "fallback@necly.id" } });
+    fireEvent.change(screen.getByLabelText("Kata sandi akun"), { target: { value: "sandi-fallback" } });
+    fireEvent.change(screen.getByLabelText("Limit sharing"), { target: { value: "3" } });
+    fireEvent.change(screen.getByLabelText("Slot awal siap jual"), { target: { value: "2" } });
+    fireEvent.click(screen.getByRole("button", { name: "Simpan akun" }));
+
+    await waitFor(() =>
+      expect(createSlotsMock).toHaveBeenCalledWith({
+        product_price_id: "price-1",
+        quantity: 2,
+        inventory_account_id: "acc-new",
+      }),
+    );
   });
 
   it("menampilkan host IMAP Gmail sebagai informasi read-only dan tidak mengirim imap_host", async () => {
@@ -349,7 +439,7 @@ describe("Halaman Manajemen akun (NEC-98)", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Lihat detail akun Akun lama" }));
 
-    const addSlot = await screen.findByRole("button", { name: "Tambah kuota akun ke Akun lama" });
+    const addSlot = await screen.findByRole("button", { name: "Tambah slot akun ke Akun lama" });
     expect(addSlot).toBeDisabled();
     expect(
       screen.getByText(/penambahan kuota akun dinonaktifkan sampai limit sharing diturunkan ke 5 atau kurang/),

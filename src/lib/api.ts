@@ -60,6 +60,14 @@ export type ApiInventoryAccount = {
   available_slots?: number;
   used_slots?: number;
   remaining_slots?: number;
+  /** NEC-258: jumlah slot siap jual. Bila absen, `available_slots` dipakai. */
+  sellable_slots?: number;
+  /** NEC-258: headroom pembuatan slot baru, terpisah dari stok siap jual. */
+  creatable_slots?: number;
+  /** NEC-258: apakah masih ada headroom untuk membuat slot baru. */
+  can_create_slots?: boolean;
+  /** NEC-258: apakah akun ini memiliki minimal satu baris slot. */
+  has_slots?: boolean;
   /** Jumlah user unik yang memiliki slot pada akun ini. */
   assigned_users?: number;
   /**

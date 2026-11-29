@@ -141,8 +141,11 @@ export function ProductDetailClient({ product }: { product: CommerceProduct }) {
   // Tampilkan hanya saat customer sudah pernah beli produk ini
   // (backend harus mengirim data ini; untuk sekarang simulasikan
   // dengan menampilkan info bila maxDistinctAccounts < stock).
-  const showDistinctAccountsInfo = option.maxDistinctAccounts !== undefined &&
-    option.maxDistinctAccounts < (option.stock ?? product.stock);
+  const distinctAccounts = option.maxDistinctAccounts;
+  // Jangan pernah mengajak membeli saat backend mengirim 0 akun berbeda.
+  const showDistinctAccountsInfo = typeof distinctAccounts === "number" &&
+    distinctAccounts > 0 &&
+    distinctAccounts < (option.stock ?? product.stock);
 
   return (
     <div className={`commerce-product-detail-shell ${comingSoon ? "is-coming-soon" : ""}`}>

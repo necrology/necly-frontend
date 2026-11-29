@@ -24,6 +24,36 @@ describe("QA halaman detail produk", () => {
     expect(screen.queryByRole("button", { name: "1 Perangkat" })).not.toBeInTheDocument();
   });
 
+  it("menampilkan sisa akun berbeda dari max_distinct_accounts, bukan stok", () => {
+    const priced = {
+      ...product,
+      stock: 10,
+      priceOptions: [
+        { ...product.priceOptions[0], stock: 5, maxDistinctAccounts: 2 },
+        ...product.priceOptions.slice(1),
+      ],
+    };
+
+    render(<ProductDetailClient product={priced} />);
+
+    expect(screen.getByText(/Masih bisa beli/)).toHaveTextContent(/2 akun berbeda lagi/);
+  });
+
+  it("tidak mengajak membeli saat max_distinct_accounts bernilai nol", () => {
+    const priced = {
+      ...product,
+      stock: 10,
+      priceOptions: [
+        { ...product.priceOptions[0], stock: 5, maxDistinctAccounts: 0 },
+        ...product.priceOptions.slice(1),
+      ],
+    };
+
+    render(<ProductDetailClient product={priced} />);
+
+    expect(screen.queryByText(/Masih bisa beli/)).not.toBeInTheDocument();
+  });
+
   it("menandai paket dan durasi wajib sebelum memesan", () => {
     render(<ProductDetailClient product={product} />);
 
