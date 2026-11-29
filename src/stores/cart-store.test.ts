@@ -70,7 +70,7 @@ describe("cart store (price selection)", () => {
     });
   });
 
-  it("keeps the latest device selection when the same price is ordered again", () => {
+  it("increments quantity and updates selection when the same price is ordered again", () => {
     useCartStore.getState().addItem({
       ...baseProduct,
       product_price_id: "price-monthly",
@@ -79,6 +79,8 @@ describe("cart store (price selection)", () => {
       selectedStock: 4,
       selectedDevice: 1,
     });
+    // Menambah paket yang sama lagi: quantity naik ke 2 (clamp ke stok 4),
+    // selectedDevice terupdate ke nilai terbaru.
     useCartStore.getState().addItem({
       ...baseProduct,
       product_price_id: "price-monthly",
@@ -90,12 +92,12 @@ describe("cart store (price selection)", () => {
 
     const items = useCartStore.getState().items;
     expect(items).toHaveLength(1);
-    expect(items[0].quantity).toBe(1);
+    expect(items[0].quantity).toBe(2);
     expect(items[0].product_price_id).toBe("price-monthly");
     expect(items[0].selectedDevice).toBe(4);
   });
 
-  it("cleans up duplicate legacy selections for the same product", () => {
+  it("cleans up duplicate legacy selections and increments quantity for same price", () => {
     useCartStore.setState({
       items: [
         { ...baseProduct, product_price_id: "price-monthly", selectedDuration: "30 hari", quantity: 1 },
@@ -103,6 +105,8 @@ describe("cart store (price selection)", () => {
       ],
     });
 
+    // Menambah price-annual lagi: quantity naik ke 2 (clamp ke stok 2),
+    // item price-monthly lama dibuang.
     useCartStore.getState().addItem({
       ...baseProduct,
       product_price_id: "price-annual",
@@ -113,7 +117,7 @@ describe("cart store (price selection)", () => {
     });
 
     expect(useCartStore.getState().items).toEqual([
-      expect.objectContaining({ product_price_id: "price-annual", selectedDevice: 2, quantity: 1 }),
+      expect.objectContaining({ product_price_id: "price-annual", selectedDevice: 2, quantity: 2 }),
     ]);
   });
 

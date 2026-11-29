@@ -39,8 +39,32 @@ function getItemKey(item: CartProduct): string {
 const initializer = (set: (partial: Partial<CartState> | ((state: CartState) => Partial<CartState>)) => void, get: () => CartState): CartState => ({
   items: [],
   addItem: (item) => set((state) => {
-    const existing = state.items.find((entry) => entry.id === item.id);
-    if (existing) {
+    // Cari item yang sudah ada berdasarkan key yang sama (product_price_id).
+    // Jika key sama, tambahkan quantity dan clamp ke stok paket tersebut.
+    const itemKey = getItemKey(item);
+    const existingSameKey = state.items.find((entry) => getItemKey(entry) === itemKey);
+
+    if (existingSameKey) {
+      // Key sama (product_price_id sama): tambahkan quantity, clamp ke selectedStock/stock.
+      // Hapus juga item lain dengan product id yang sama tapi key berbeda (legacy).
+      const maxStock = item.selectedStock ?? item.stock ?? existingSameKey.selectedStock ?? existingSameKey.stock;
+      const hasValidStock = typeof maxStock === "number" && maxStock > 0;
+      const newQuantity = hasValidStock
+        ? Math.min(existingSameKey.quantity + 1, maxStock)
+        : existingSameKey.quantity + 1; // stok tidak diketahui: izinkan tambah (backend akan validasi)
+      return {
+        items: state.items
+          .filter((entry) => entry.id !== item.id || getItemKey(entry) === itemKey)
+          .map((entry) =>
+            getItemKey(entry) === itemKey ? { ...entry, ...item, quantity: newQuantity } : entry,
+          ),
+      };
+    }
+
+    // Key berbeda tapi product id sama: ganti pilihan paket lama dengan yang baru.
+    // Ini mempertahankan perilaku existing test: satu paket per produk di keranjang.
+    const existingSameProduct = state.items.find((entry) => entry.id === item.id);
+    if (existingSameProduct) {
       let selectionReplaced = false;
       return {
         items: state.items.flatMap((entry) => {
@@ -51,6 +75,8 @@ const initializer = (set: (partial: Partial<CartState> | ((state: CartState) => 
         }),
       };
     }
+
+    // Produk baru: tambahkan ke keranjang.
     return { items: [...state.items, { ...item, quantity: 1 }] };
   }),
   replaceItems: (items) => set({ items }),
