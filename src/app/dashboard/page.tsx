@@ -2,7 +2,7 @@
 
 import { AlertTriangle, ArrowRight, Banknote, Boxes, CircleCheckBig, ShoppingCart } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   CategoryRevenueBarChart,
   OrderStatusDonutChart,
@@ -31,6 +31,22 @@ type DashboardError = {
 };
 
 const PERIOD_OPTIONS: AnalyticsRangeDays[] = [7, 30, 90];
+
+// Konstanta mode demo tidak dibangun ulang setiap render.
+const demoData: DashboardData = {
+  grossRevenue: 83_600_000,
+  newOrders: 83,
+  activeActivations: 17,
+  availableSlots: 38,
+};
+
+const demoOrders: DashboardOrder[] = [
+  { id: "NCL-260906-091", customer: "Nabila Rahma", customerEmail: "nabila@example.id", product: "StreamFlix Keluarga", service: "StreamFlix Keluarga", duration: "3 bulan", amount: 109_000, status: "Diproses", date: "06 Sep 2026", due: "06 Sep · 10:20" },
+  { id: "NCL-260906-090", customer: "Rafi Akbar", customerEmail: "rafi@example.id", product: "CineMax Anggota Keluarga", service: "CineMax Anggota Keluarga", duration: "1 bulan", amount: 32_000, status: "Dibayar", date: "06 Sep 2026", due: "06 Sep · 10:35" },
+  { id: "NCL-260905-089", customer: "Andra Kurnia", customerEmail: "andra@example.id", product: "OfficeCloud Kursi Keluarga", service: "OfficeCloud Kursi Keluarga", duration: "12 bulan", amount: 499_000, status: "Aktif", date: "05 Sep 2026", due: "05 Sep · 16:08" },
+  { id: "NCL-260905-088", customer: "Tio Hadi", customerEmail: "tio@example.id", product: "AI Studio Team Seat", service: "AI Studio Team Seat", duration: "1 bulan", amount: 79_000, status: "Menunggu pembayaran", date: "05 Sep 2026", due: "—" },
+  { id: "NCL-260904-087", customer: "Dewi Sari", customerEmail: "dewi@example.id", product: "LearnLab Plus Member", service: "LearnLab Plus Member", duration: "6 bulan", amount: 185_000, status: "Aktif", date: "04 Sep 2026", due: "04 Sep · 14:21" },
+];
 
 /** Data simulasi hanya untuk mode demo; jalur live tidak pernah memakai ini. */
 function createDemoAnalytics(days: AnalyticsRangeDays): DashboardAnalytics {
@@ -98,7 +114,11 @@ export default function DashboardPage() {
 
   useEffect(() => {
     if (DEMO_MODE) {
-      Promise.resolve().then(() => setLoading(false));
+      Promise.resolve().then(() => {
+        setLoading(false);
+        setLowSlotAccounts(2);
+        setLowSlotLoading(false);
+      });
       return;
     }
 
@@ -106,10 +126,14 @@ export default function DashboardPage() {
 
     async function loadDashboard() {
       setLoading(true);
+      setLowSlotLoading(true);
       setError(null);
       setRecentError(null);
 
       try {
+        // Satu bootstrap sesi dipakai bersama oleh metrik, pesanan, dan hitung
+        // slot menipis. Sebelumnya blok slot menipis memanggil bootstrapAuth
+        // lagi setelah blok utama selesai, sehingga sesi diverifikasi dua kali.
         const user = await bootstrapAuth();
         if (cancelled) return;
         if (!user) {
@@ -133,11 +157,15 @@ export default function DashboardPage() {
         // Analitik boleh dimuat paralel dengan metrik setelah role terverifikasi.
         setSessionReady(true);
 
-        const [statsResult, ordersResult] = await Promise.allSettled([
+        const [statsResult, ordersResult, catalogResult, inventoryResult] = await Promise.allSettled([
           adminApi.dashboard(),
           // Baris terbaru berasal dari daftar pesanan, bukan metrik rekaan pada
           // respons dashboard (W0 C-06).
           adminApi.listOrders({ page: 1, per_page: 5 }),
+          // Katalog + inventaris untuk banner slot menipis dimuat bersamaan
+          // dengan metrik, bukan lewat putaran bootstrap kedua yang serial.
+          adminApi.listProducts({ page: 1, per_page: 100 }),
+          adminApi.listInventoryAccounts({ page: 1, per_page: 100 }),
         ]);
 
         if (cancelled) return;
@@ -168,6 +196,19 @@ export default function DashboardPage() {
         } else {
           setRecentError("Gagal memuat pesanan terbaru dari server.");
         }
+
+        if (catalogResult.status === "fulfilled" && inventoryResult.status === "fulfilled") {
+          const productsById = new Map(
+            catalogResult.value.products.map((product) => [product.id, product.name]),
+          );
+          const managedAccounts = inventoryResult.value.accounts.map((account) =>
+            mapApiInventoryAccountToManaged(account, productsById.get(account.product_id)),
+          );
+          setLowSlotAccounts(managedAccounts.filter(isLowSlot).length);
+        } else {
+          // Jika gagal, biarkan null sehingga banner tidak tampil.
+          setLowSlotAccounts(null);
+        }
       } catch {
         if (!cancelled) {
           setError({
@@ -176,60 +217,15 @@ export default function DashboardPage() {
           });
         }
       } finally {
-        if (!cancelled) setLoading(false);
-      }
-    }
-
-    loadDashboard();
-
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
-  // Ambil data akun untuk hitung akun dengan slot menipis (<= 1)
-  useEffect(() => {
-    if (DEMO_MODE) {
-      // Demo: gunakan data simulasi dari buildDemoAccounts
-      // Akun dengan remainingSlots 0, 1, 2, 3, 4 -> yang <= 1 adalah 2 akun
-      Promise.resolve().then(() => {
-        setLowSlotAccounts(2);
-        setLowSlotLoading(false);
-      });
-      return;
-    }
-
-    let cancelled = false;
-    async function loadLowSlotAccounts() {
-      setLowSlotLoading(true);
-      try {
-        const user = await bootstrapAuth();
-        if (cancelled) return;
-        if (!user || user.role !== "admin") {
+        if (!cancelled) {
+          setLoading(false);
           setLowSlotLoading(false);
-          return;
         }
-        const [catalog, inventory] = await Promise.all([
-          adminApi.listProducts({ page: 1, per_page: 100 }),
-          adminApi.listInventoryAccounts({ page: 1, per_page: 100 }),
-        ]);
-        if (cancelled) return;
-        const productsById = new Map(
-          ((catalog.products ?? []) as import("@/lib/api").ApiProduct[]).map((p) => [p.id, p.name]),
-        );
-        const managedAccounts = ((inventory.accounts ?? []) as import("@/lib/api").ApiInventoryAccount[]).map(
-          (acc) => mapApiInventoryAccountToManaged(acc, productsById.get(acc.product_id)),
-        );
-        const lowSlotCount = managedAccounts.filter(isLowSlot).length;
-        setLowSlotAccounts(lowSlotCount);
-      } catch {
-        // Jika gagal, biarkan null sehingga banner tidak tampil
-        setLowSlotAccounts(null);
-      } finally {
-        if (!cancelled) setLowSlotLoading(false);
       }
     }
-    void loadLowSlotAccounts();
+
+    void loadDashboard();
+
     return () => {
       cancelled = true;
     };
@@ -280,6 +276,21 @@ export default function DashboardPage() {
     setAnalyticsReloadToken((value) => value + 1);
   };
 
+  // Analitik demo dibangun ulang hanya saat periode berubah, bukan tiap render.
+  const displayAnalytics = useMemo(
+    () => (DEMO_MODE ? createDemoAnalytics(period) : analytics),
+    [period, analytics],
+  );
+
+  // Total chart dipakai di ringkasan chart dan ringkasan periode; hitung sekali.
+  const analyticsSummary = useMemo(() => {
+    if (!displayAnalytics) return null;
+    return {
+      revenueTotal: displayAnalytics.revenueSeries.reduce((sum, point) => sum + point.amount, 0),
+      orderTotal: displayAnalytics.ordersSeries.reduce((sum, point) => sum + point.orders, 0),
+    };
+  }, [displayAnalytics]);
+
   if (error && !DEMO_MODE) {
     const title =
       error.kind === "forbidden"
@@ -313,27 +324,10 @@ export default function DashboardPage() {
     );
   }
 
-  // Data simulasi hanya dipakai saat mode demo aktif.
-  const demoData: DashboardData = {
-    grossRevenue: 83_600_000,
-    newOrders: 83,
-    activeActivations: 17,
-    availableSlots: 38,
-  };
-
-  const demoOrders: DashboardOrder[] = [
-    { id: "NCL-260906-091", customer: "Nabila Rahma", customerEmail: "nabila@example.id", product: "StreamFlix Keluarga", service: "StreamFlix Keluarga", duration: "3 bulan", amount: 109_000, status: "Diproses", date: "06 Sep 2026", due: "06 Sep · 10:20" },
-    { id: "NCL-260906-090", customer: "Rafi Akbar", customerEmail: "rafi@example.id", product: "CineMax Anggota Keluarga", service: "CineMax Anggota Keluarga", duration: "1 bulan", amount: 32_000, status: "Dibayar", date: "06 Sep 2026", due: "06 Sep · 10:35" },
-    { id: "NCL-260905-089", customer: "Andra Kurnia", customerEmail: "andra@example.id", product: "OfficeCloud Kursi Keluarga", service: "OfficeCloud Kursi Keluarga", duration: "12 bulan", amount: 499_000, status: "Aktif", date: "05 Sep 2026", due: "05 Sep · 16:08" },
-    { id: "NCL-260905-088", customer: "Tio Hadi", customerEmail: "tio@example.id", product: "AI Studio Team Seat", service: "AI Studio Team Seat", duration: "1 bulan", amount: 79_000, status: "Menunggu pembayaran", date: "05 Sep 2026", due: "—" },
-    { id: "NCL-260904-087", customer: "Dewi Sari", customerEmail: "dewi@example.id", product: "LearnLab Plus Member", service: "LearnLab Plus Member", duration: "6 bulan", amount: 185_000, status: "Aktif", date: "04 Sep 2026", due: "04 Sep · 14:21" },
-  ];
-
   // Saat live dan statistik belum tiba, jangan merender nol. Nilai yang belum
   // tersedia ditampilkan sebagai "—" sampai respons server benar-benar ada.
   const displayData = DEMO_MODE ? demoData : data;
   const displayOrders = DEMO_MODE ? demoOrders : recentOrders;
-  const displayAnalytics = DEMO_MODE ? createDemoAnalytics(period) : analytics;
   const metricsReady = displayData !== null;
   const revenueLabel = displayData
     ? DEMO_MODE
@@ -386,7 +380,7 @@ export default function DashboardPage() {
           <div className="panel-header">
             <div>
               <h2 className="panel-title">Tren pendapatan harian</h2>
-              <span className="muted" style={{ fontSize: 9 }}>{rangeLabel} · total {formatIDR(displayAnalytics.revenueSeries.reduce((sum, point) => sum + point.amount, 0))}</span>
+              <span className="muted" style={{ fontSize: 9 }}>{rangeLabel} · total {formatIDR(analyticsSummary?.revenueTotal ?? 0)}</span>
             </div>
             <span className="badge status-info">Area</span>
           </div>
@@ -558,8 +552,8 @@ export default function DashboardPage() {
             </div>
           </div>
           <dl className="period-summary">
-            <div><dt>Pendapatan</dt><dd>{displayAnalytics ? formatIDR(displayAnalytics.revenueSeries.reduce((sum, point) => sum + point.amount, 0)) : "—"}</dd></div>
-            <div><dt>Pesanan</dt><dd>{displayAnalytics ? displayAnalytics.ordersSeries.reduce((sum, point) => sum + point.orders, 0) : "—"}</dd></div>
+            <div><dt>Pendapatan</dt><dd>{analyticsSummary ? formatIDR(analyticsSummary.revenueTotal) : "—"}</dd></div>
+            <div><dt>Pesanan</dt><dd>{analyticsSummary ? analyticsSummary.orderTotal : "—"}</dd></div>
             <div><dt>Kategori terjual</dt><dd>{displayAnalytics ? displayAnalytics.categoryBreakdown.length : "—"}</dd></div>
             <div><dt>Produk teratas</dt><dd>{displayAnalytics?.topProducts[0]?.productName ?? "—"}</dd></div>
           </dl>

@@ -64,8 +64,11 @@ button:disabled { cursor: not-allowed; opacity: 0.55; }
 .tabular { font-variant-numeric: tabular-nums; }
 .brand-text { background: linear-gradient(100deg, var(--sky), var(--blue) 46%, var(--violet)); -webkit-background-clip: text; color: transparent; }
 
-.button { min-height: 44px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; border: 1px solid transparent; border-radius: 5px; padding: 9px 16px; font-size: 13px; font-weight: 600; line-height: 1; cursor: pointer; transition: color 160ms ease, background 160ms ease, border-color 160ms ease, transform 160ms ease; }
+.button { min-height: 36px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; border: 1px solid transparent; border-radius: 14px; padding: 0 16px; font-size: 13px; font-weight: 700; line-height: 1; cursor: pointer; transition: color 160ms ease, background 160ms ease, border-color 160ms ease, transform 160ms ease; }
 .button:hover { transform: translateY(-1px); }
+@media (max-width: 580px) {
+  .button { min-height: 40px; padding: 0 20px; font-size: 14px; }
+}
 .button-primary { color: #fff; background: var(--ink); box-shadow: 0 9px 20px -15px rgb(6 27 49 / .8); }
 .button-primary:hover { background: #102d4b; }
 .button-brand { color: #fff; background: var(--blue); }
@@ -77,7 +80,10 @@ button:disabled { cursor: not-allowed; opacity: 0.55; }
 .button-ghost { color: var(--ink-2); background: transparent; }
 .button-ghost:hover { background: #eff3f7; }
 .button-danger { color: var(--danger); background: var(--danger-bg); border-color: #ffd1cc; }
-.button-sm { min-height: 36px; padding: 7px 11px; font-size: 12px; }
+.button-sm { min-height: 32px; padding: 0 12px; font-size: 12px; }
+@media (max-width: 580px) {
+  .button-sm { min-height: 40px; padding: 0 16px; font-size: 13px; }
+}
 .icon-button { width: 44px; height: 44px; display: inline-grid; place-items: center; border: 1px solid var(--line); border-radius: 5px; color: var(--ink-2); background: #fff; cursor: pointer; }
 .icon-button:hover { background: var(--surface-2); }
 
@@ -546,7 +552,21 @@ body:has(.auth-form-login) { overflow: hidden; }
 .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .toolbar .input-wrap { flex: 1; min-width: 220px; max-width: 390px; }
 .table-panel { overflow: hidden; padding: 0; }
-.table-scroll { overflow-x: auto; }
+.table-scroll {
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  -webkit-overflow-scrolling: touch;
+  /* Indikator gulir: bayangan tipis di tepi kanan/kiri hanya muncul saat
+     konten tabel lebih lebar dari kontainer (teknik scroll-shadow). */
+  background:
+    linear-gradient(to right, #fff 30%, rgb(255 255 255 / 0)) left center,
+    linear-gradient(to left, #fff 30%, rgb(255 255 255 / 0)) right center,
+    radial-gradient(farthest-side at 0 50%, rgb(6 27 49 / .14), transparent) left center,
+    radial-gradient(farthest-side at 100% 50%, rgb(6 27 49 / .14), transparent) right center;
+  background-repeat: no-repeat;
+  background-size: 36px 100%, 36px 100%, 14px 100%, 14px 100%;
+  background-attachment: local, local, scroll, scroll;
+}
 .data-table { width: 100%; border-collapse: collapse; font-size: 10px; }
 .data-table th { height: 40px; padding: 0 14px; color: var(--faint); background: #f8fafb; font-size: 9px; font-weight: 650; letter-spacing: .06em; text-align: left; text-transform: uppercase; white-space: nowrap; }
 .data-table td { height: 56px; border-top: 1px solid var(--line); padding: 9px 14px; color: var(--ink-2); vertical-align: middle; white-space: nowrap; }
@@ -695,18 +715,28 @@ body:has(.auth-form-login) { overflow: hidden; }
   .period-filter button { flex: 1; }
   .status-chart-layout { grid-template-columns: 1fr; }
   .chart-donut { height: 190px; }
-  .dashboard-content { padding: 18px 12px; }
-  .dashboard-topbar { height: 64px; padding: 0 12px; }
-  .topbar-search input { font-size: 11px; }
-  .page-header { align-items: start; flex-direction: column; }
+  .dashboard-content { padding: 16px 12px; }
+  .dashboard-topbar { height: 56px; padding: 0 12px; }
+  .topbar-search input { font-size: 13px; }
+  .page-header { align-items: start; flex-direction: column; gap: 12px; }
   .page-header-actions { width: 100%; flex-wrap: wrap; }
   .page-header-actions .button { flex: 1 1 140px; }
   .dashboard-topbar { gap: 8px; }
   .topbar-search { min-width: 0; }
   .topbar-search .input { padding-right: 12px; }
   .topbar-shortcut { display: none; }
-  .profile-button { padding-inline: 4px; }
+  .profile-button { padding-inline: 4px; min-height: 40px; }
   .panel { padding: 14px; }
+  .table-panel { border-radius: 16px; }
+  .data-table th { height: 36px; padding: 0 12px; font-size: 8px; }
+  .data-table td { height: 48px; padding: 8px 12px; font-size: 10px; }
+  /* Area sentuh minimum 40px di mobile untuk aksi tabel dan filter periode. */
+  .table-action { min-width: 40px; height: 40px; }
+  .period-filter button { min-height: 40px; font-size: 11px; }
+  .button-sm { min-height: 40px; padding: 0 16px; font-size: 13px; }
+  .dashboard-nav-link { min-height: 44px; padding: 0 14px; font-size: 13px; }
+  .dashboard-sidebar .brand { min-height: 64px; padding: 0 16px; }
+  .sidebar-footer { padding: 10px 12px; }
 }
 
 @media (max-height: 650px) {
@@ -767,7 +797,10 @@ body { background: #f4f4f4; font-family: "Montserrat", "Avenir Next", ui-sans-se
 .brand-text { background: none; -webkit-background-clip: initial; color: #fcbd50; }
 .eyebrow { color: #4c1ef9; letter-spacing: .09em; }
 .display, .h1, .h2, .h3 { letter-spacing: -.045em; }
-.button { border-radius: 14px; font-weight: 700; min-height: 46px; }
+.button { border-radius: 14px; font-weight: 700; min-height: 36px; padding: 0 16px; }
+@media (max-width: 580px) {
+  .button { min-height: 40px; padding: 0 20px; font-size: 14px; }
+}
 .button-primary { background: #4c1ef9; box-shadow: 0 10px 22px -16px rgb(40 15 180 / .8); }
 .button-primary:hover { background: #3a12c8; transform: translateY(-1px); }
 .button-brand { background: #4c1ef9; }
@@ -1997,15 +2030,17 @@ body { background: #f4f4f4; font-family: "Montserrat", "Avenir Next", ui-sans-se
 body.modal-open { overflow: hidden; }
 @media (max-width: 800px) {
   .modal-overlay { padding: 0; align-items: end; }
-  .modal-panel, .modal-panel.modal-sm, .modal-panel.modal-lg { width: 100%; max-height: calc(100dvh - 16px); border-radius: 16px 16px 0 0; }
+  /* Bottom-sheet selebar layar; di layar kecil panel memakai tinggi penuh
+     yang tersedia (tanpa celah 16px) agar form panjang tetap terbaca. */
+  .modal-panel, .modal-panel.modal-sm, .modal-panel.modal-lg { width: 100%; max-height: 100dvh; border-radius: 16px 16px 0 0; }
 }
 @media (max-width: 580px) {
   .form-grid { grid-template-columns: 1fr; }
   .form-grid .field-full,
   .form-grid .field-wide { grid-column: auto; }
   .modal-header, .modal-body { padding-inline: 16px; }
-  .modal-footer { display: grid; grid-template-columns: 1fr; padding: 12px 16px; }
-  .modal-footer .button { width: 100%; }
+  .modal-footer { display: grid; grid-template-columns: 1fr; padding: 12px 16px calc(12px + env(safe-area-inset-bottom)); }
+  .modal-footer .button { width: 100%; min-height: 40px; }
 }
 .table-status-select { display: block; width: 124px; min-height: 30px; margin-top: 6px; padding: 4px 6px; font-size: 10px; }
 
