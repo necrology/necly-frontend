@@ -407,7 +407,7 @@ body:has(.auth-form-login) { overflow: hidden; }
    dan bawahnya. Padding vertikal dipusatkan pada band bergaris, bukan ditumpuk
    dengan padding section. */
 .about-cta-section { padding-block: 0; }
-.about-cta-section .cta-band { padding-block: 40px; }
+.about-cta-section .cta-band { padding-block: 36px; }
 .principle-list { display: grid; }
 .principle { display: grid; grid-template-columns: 42px 1fr; gap: 18px; border-top: 1px solid var(--line); padding: 28px 0; }
 .principle-number { color: var(--blue); font-size: 11px; font-weight: 700; }
