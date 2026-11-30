@@ -5,6 +5,7 @@ import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { Modal } from "@/components/modal";
 import { PageHeader } from "@/components/page-header";
 import { StatusBadge } from "@/components/status-badge";
+import { DashboardTableSkeleton } from "@/components/dashboard-skeleton";
 import { ApiError, adminApi, bootstrapAuth, DEMO_MODE } from "@/lib/api";
 import { useSearchQueryParam } from "@/lib/use-search-query-param";
 
@@ -225,6 +226,10 @@ export default function DashboardCategoriesPage() {
     }
   };
 
+  if (loading && !DEMO_MODE && !error) {
+    return <DashboardTableSkeleton rows={6} columns={5} hasMetricCards={false} showToolbar={true} />;
+  }
+
   if (error && !DEMO_MODE) {
     return (
       <div className="dashboard-page" style={{ display: "grid", placeItems: "center", minHeight: "50vh" }}>
@@ -391,7 +396,6 @@ export default function DashboardCategoriesPage() {
           />
         </div>
         <span className="muted" style={{ fontSize: 9 }}>{filtered.length} kategori</span>
-        {loading && <span className="skeleton" style={{ width: 70, height: 16 }} />}
       </div>
 
       <section className="card table-panel">
@@ -407,11 +411,7 @@ export default function DashboardCategoriesPage() {
               </tr>
             </thead>
             <tbody>
-              {loading ? (
-                <tr>
-                  <td colSpan={5} className="muted" style={{ textAlign: "center" }} role="status">Memuat kategori…</td>
-                </tr>
-              ) : filtered.length === 0 ? (
+              {filtered.length === 0 ? (
                 <tr>
                   <td colSpan={5} className="muted" style={{ textAlign: "center" }}>
                     {query.trim()

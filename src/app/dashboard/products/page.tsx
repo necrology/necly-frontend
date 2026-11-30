@@ -26,6 +26,7 @@ import { calculatePriceBreakdown } from "@/lib/pricing";
 import type { SubscriptionProduct } from "@/lib/types";
 import type { ApiProduct, ApiProductDuration } from "@/lib/api";
 import { useSearchQueryParam } from "@/lib/use-search-query-param";
+import { DashboardTableSkeleton } from "@/components/dashboard-skeleton";
 
 const statusOptions: ProductStatus[] = ["Aktif", "Coming Soon", "Nonaktif"];
 const statusFilters = ["Semua status", ...statusOptions] as const;
@@ -506,6 +507,10 @@ export default function DashboardProductsPage() {
     }
   };
 
+  if (loading && !DEMO_MODE && !error) {
+    return <DashboardTableSkeleton rows={6} columns={9} hasMetricCards={false} showToolbar={true} />;
+  }
+
   if (error && !DEMO_MODE) {
     return (
       <div className="dashboard-page" style={{ display: "grid", placeItems: "center", minHeight: "50vh" }}>
@@ -915,7 +920,6 @@ export default function DashboardProductsPage() {
           onChange={(value) => setStatusFilter(value as (typeof statusFilters)[number])}
         />
         <span className="muted" style={{ fontSize: 9 }}>{rows.length} hasil</span>
-        {loading && <span className="skeleton" style={{ width: 60, height: 16 }} />}
       </div>
       <section className="card table-panel">
         <div className="table-scroll">

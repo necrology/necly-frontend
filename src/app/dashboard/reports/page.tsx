@@ -8,6 +8,7 @@ import { PageHeader } from "@/components/page-header";
 import { SearchableSelect } from "@/components/searchable-select";
 import { categoryPerformance } from "@/data/seed";
 import { adminApi, bootstrapAuth, DEMO_MODE } from "@/lib/api";
+import { DashboardReportsSkeleton } from "@/components/dashboard-skeleton";
 
 export default function ReportsPage() {
   const categoriesPerformanceData = DEMO_MODE ? categoryPerformance : [];
@@ -30,6 +31,10 @@ export default function ReportsPage() {
       });
     }
   }, []);
+
+  if (loading && !DEMO_MODE && !error) {
+    return <DashboardReportsSkeleton />;
+  }
 
   if (error && !DEMO_MODE) {
     return (
@@ -95,7 +100,6 @@ export default function ReportsPage() {
         <span className="muted" style={{ fontSize: 9 }}>
           {DEMO_MODE ? `Melihat ${metric.toLowerCase()} · ${period.toLowerCase()}` : "Data laporan belum tersedia"}
         </span>
-        {loading && <span className="skeleton" style={{ width: 60, height: 16 }} />}
       </div>
       <section className="metric-grid">
         <MetricCard label="Pendapatan laporan" value={DEMO_MODE ? "Rp83,6jt" : "—"} change={DEMO_MODE ? "↑ 12,4% vs periode sebelumnya" : "Endpoint laporan belum tersedia"} />
