@@ -82,7 +82,7 @@ button:disabled { cursor: not-allowed; opacity: 0.55; }
 .button-danger { color: var(--danger); background: var(--danger-bg); border-color: #ffd1cc; }
 .button-sm { min-height: 32px; padding: 0 12px; font-size: 12px; }
 @media (max-width: 580px) {
-  .button-sm { min-height: 36px; padding: 0 14px; font-size: 13px; }
+  .button-sm { min-height: 40px; padding: 0 16px; font-size: 13px; }
 }
 .icon-button { width: 44px; height: 44px; display: inline-grid; place-items: center; border: 1px solid var(--line); border-radius: 5px; color: var(--ink-2); background: #fff; cursor: pointer; }
 .icon-button:hover { background: var(--surface-2); }
@@ -552,7 +552,21 @@ body:has(.auth-form-login) { overflow: hidden; }
 .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .toolbar .input-wrap { flex: 1; min-width: 220px; max-width: 390px; }
 .table-panel { overflow: hidden; padding: 0; }
-.table-scroll { overflow-x: auto; }
+.table-scroll {
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  -webkit-overflow-scrolling: touch;
+  /* Indikator gulir: bayangan tipis di tepi kanan/kiri hanya muncul saat
+     konten tabel lebih lebar dari kontainer (teknik scroll-shadow). */
+  background:
+    linear-gradient(to right, #fff 30%, rgb(255 255 255 / 0)) left center,
+    linear-gradient(to left, #fff 30%, rgb(255 255 255 / 0)) right center,
+    radial-gradient(farthest-side at 0 50%, rgb(6 27 49 / .14), transparent) left center,
+    radial-gradient(farthest-side at 100% 50%, rgb(6 27 49 / .14), transparent) right center;
+  background-repeat: no-repeat;
+  background-size: 36px 100%, 36px 100%, 14px 100%, 14px 100%;
+  background-attachment: local, local, scroll, scroll;
+}
 .data-table { width: 100%; border-collapse: collapse; font-size: 10px; }
 .data-table th { height: 40px; padding: 0 14px; color: var(--faint); background: #f8fafb; font-size: 9px; font-weight: 650; letter-spacing: .06em; text-align: left; text-transform: uppercase; white-space: nowrap; }
 .data-table td { height: 56px; border-top: 1px solid var(--line); padding: 9px 14px; color: var(--ink-2); vertical-align: middle; white-space: nowrap; }
@@ -716,6 +730,10 @@ body:has(.auth-form-login) { overflow: hidden; }
   .table-panel { border-radius: 16px; }
   .data-table th { height: 36px; padding: 0 12px; font-size: 8px; }
   .data-table td { height: 48px; padding: 8px 12px; font-size: 10px; }
+  /* Area sentuh minimum 40px di mobile untuk aksi tabel dan filter periode. */
+  .table-action { min-width: 40px; height: 40px; }
+  .period-filter button { min-height: 40px; font-size: 11px; }
+  .button-sm { min-height: 40px; padding: 0 16px; font-size: 13px; }
   .dashboard-nav-link { min-height: 44px; padding: 0 14px; font-size: 13px; }
   .dashboard-sidebar .brand { min-height: 64px; padding: 0 16px; }
   .sidebar-footer { padding: 10px 12px; }
@@ -2012,15 +2030,17 @@ body { background: #f4f4f4; font-family: "Montserrat", "Avenir Next", ui-sans-se
 body.modal-open { overflow: hidden; }
 @media (max-width: 800px) {
   .modal-overlay { padding: 0; align-items: end; }
-  .modal-panel, .modal-panel.modal-sm, .modal-panel.modal-lg { width: 100%; max-height: calc(100dvh - 16px); border-radius: 16px 16px 0 0; }
+  /* Bottom-sheet selebar layar; di layar kecil panel memakai tinggi penuh
+     yang tersedia (tanpa celah 16px) agar form panjang tetap terbaca. */
+  .modal-panel, .modal-panel.modal-sm, .modal-panel.modal-lg { width: 100%; max-height: 100dvh; border-radius: 16px 16px 0 0; }
 }
 @media (max-width: 580px) {
   .form-grid { grid-template-columns: 1fr; }
   .form-grid .field-full,
   .form-grid .field-wide { grid-column: auto; }
   .modal-header, .modal-body { padding-inline: 16px; }
-  .modal-footer { display: grid; grid-template-columns: 1fr; padding: 12px 16px; }
-  .modal-footer .button { width: 100%; }
+  .modal-footer { display: grid; grid-template-columns: 1fr; padding: 12px 16px calc(12px + env(safe-area-inset-bottom)); }
+  .modal-footer .button { width: 100%; min-height: 40px; }
 }
 .table-status-select { display: block; width: 124px; min-height: 30px; margin-top: 6px; padding: 4px 6px; font-size: 10px; }
 
