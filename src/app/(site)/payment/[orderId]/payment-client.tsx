@@ -6,71 +6,31 @@ import { useCallback, useEffect, useState } from "react";
 import { OrderNumberCopy } from "@/components/order-number-copy";
 import { formatIDR } from "@/lib/money";
 import { bootstrapAuth, checkoutApi, accountOtpApi, DEMO_MODE, type ApiOrder, type ApiAccountAccessResponse } from "@/lib/api";
+import {
+  accessDeliveryCopy,
+  accessDeliveryStatus,
+  orderHasAccountAccess,
+  orderIsFailed,
+  orderIsPaid,
+  RESEND_ACCESS_FAILURE,
+  RESEND_ACCESS_SUCCESS,
+  type AccessDeliveryStatus,
+} from "@/lib/access-delivery";
 
 interface PaymentClientProps {
   orderId: string;
 }
 
-const paidStatuses = new Set(["paid", "fulfilling", "processing", "shipped", "delivered", "completed"]);
-const failedStatuses = new Set(["cancelled", "canceled", "expired", "refunded"]);
-
-type DeliveryStatus = "preparing" | "sent" | "ready" | "unavailable";
-
-function computeDeliveryStatus(order: ApiOrder, access: ApiAccountAccessResponse | null): DeliveryStatus {
-  // Jika pesanan belum dibayar/batal, pengiriman belum dimulai
-  if (!paidStatuses.has(order.status) || failedStatuses.has(order.status)) {
-    return "unavailable";
-  }
-  // Jika belum ada data akses, pengiriman masih disiapkan
-  if (!access || access.items.length === 0) {
-    return "preparing";
-  }
-  // Jika ada item dengan kode valid/kedaluwarsa, berarti email sudah terkirim
-  const hasSentAccess = access.items.some(
-    (item) => item.access_code_status === "valid" || item.access_code_status === "expired",
-  );
-  if (hasSentAccess) {
-    return "sent";
-  }
-  // Jika status unavailable tapi order sudah paid/processing, pengiriman sedang disiapkan
-  if (access.items.some((item) => item.access_code_status === "unavailable")) {
-    return "preparing";
-  }
-  // Default: siap dilihat
-  return "ready";
-}
-
-function deliveryStatusLabel(status: DeliveryStatus): { label: string; description: string; icon: React.ReactNode; tone: string } {
+function deliveryIcon(status: AccessDeliveryStatus) {
   switch (status) {
     case "preparing":
-      return {
-        label: "Akses akun sedang disiapkan",
-        description: "Tim kami sedang memproses pengiriman akun ke email Anda. Mohon tunggu sebentar.",
-        icon: <LoaderCircle className="commerce-spin" size={28} style={{ color: "var(--brand)" }} />,
-        tone: "status-warning",
-      };
+      return <LoaderCircle className="commerce-spin" size={28} style={{ color: "var(--brand)" }} />;
     case "sent":
-      return {
-        label: "Akses terkirim ke email",
-        description: "Email berisi detail akses akun telah dikirim ke email pembeli terverifikasi. Periksa kotak masuk (dan spam).",
-        icon: <Truck size={28} style={{ color: "var(--success)" }} />,
-        tone: "status-success",
-      };
+      return <Truck size={28} style={{ color: "var(--success)" }} />;
     case "ready":
-      return {
-        label: "Akses siap — lihat di halaman pesanan",
-        description: "Detail akses akun tersedia di halaman detail pesanan. Anda juga bisa meminta kirim ulang email jika diperlukan.",
-        icon: <Check size={28} style={{ color: "var(--success)" }} />,
-        tone: "status-success",
-      };
-    case "unavailable":
+      return <Check size={28} style={{ color: "var(--success)" }} />;
     default:
-      return {
-        label: "Pengiriman belum tersedia",
-        description: "Akses akun akan dikirim setelah pembayaran dikonfirmasi dan pesanan disetujui.",
-        icon: <Clock3 size={28} style={{ color: "var(--muted)" }} />,
-        tone: "status-info",
-      };
+      return <Clock3 size={28} style={{ color: "var(--muted)" }} />;
   }
 }
 
@@ -97,7 +57,7 @@ export function PaymentClient({ orderId }: PaymentClientProps) {
       setOrder(orderData);
 
       // Ambil status akses akun jika pesanan sudah berhak
-      if (["processing", "shipped", "delivered", "completed"].includes(orderData.status)) {
+      if (orderHasAccountAccess(orderData.status)) {
         try {
           const accessData = await accountOtpApi.listAccess(orderId);
           setAccess(accessData);
@@ -135,29 +95,18 @@ export function PaymentClient({ orderId }: PaymentClientProps) {
     setResendNotice("");
     setResendError("");
     try {
-      // Endpoint resend email akses akun (backend WIP: POST /orders/:id/resend-access)
-      await fetch(`${process.env.NEXT_PUBLIC_API_URL}/orders/${encodeURIComponent(order.id)}/resend-access`, {
-        method: "POST",
-        credentials: "include",
-      });
-      setResendNotice("Email akses akun telah dikirim ulang ke email pembeli terverifikasi.");
-      // Refresh status akses
-      try {
-        const accessData = await accountOtpApi.listAccess(order.id);
-        setAccess(accessData);
-      } catch {
-        // biarkan
-      }
+      await accountOtpApi.resendAccessEmail(order.id);
+      setResendNotice(RESEND_ACCESS_SUCCESS);
     } catch {
-      setResendError("Gagal mengirim ulang email. Silakan coba lagi atau hubungi dukungan.");
+      setResendError(RESEND_ACCESS_FAILURE);
     } finally {
       setResending(false);
     }
   };
 
-  const deliveryStatus = order ? computeDeliveryStatus(order, access) : "unavailable";
-  const deliveryInfo = deliveryStatusLabel(deliveryStatus);
-  const canResend = ["sent", "ready"].includes(deliveryStatus);
+  const deliveryStatus = order ? accessDeliveryStatus(order, access) : "unavailable";
+  const deliveryInfo = accessDeliveryCopy(deliveryStatus);
+  const canResend = deliveryInfo.canResendEmail;
 
   if (DEMO_MODE) {
     if (demoCompleted) {
@@ -198,7 +147,7 @@ export function PaymentClient({ orderId }: PaymentClientProps) {
 
   if (!order) return null;
 
-  if (paidStatuses.has(order.status)) {
+  if (orderIsPaid(order.status)) {
     return (
       <div className="card payment-card success-state">
         <span className="success-mark"><Check size={25} /></span>
@@ -208,7 +157,7 @@ export function PaymentClient({ orderId }: PaymentClientProps) {
 
         <section className="delivery-status-card" style={{ marginTop: 24, padding: 20, borderRadius: 12, background: "var(--surface)", border: "1px solid var(--border)" }}>
           <div style={{ display: "flex", alignItems: "flex-start", gap: 12 }}>
-            <div style={{ flexShrink: 0 }}>{deliveryInfo.icon}</div>
+            <div style={{ flexShrink: 0 }}>{deliveryIcon(deliveryStatus)}</div>
             <div style={{ flex: 1 }}>
               <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 6 }}>
                 <span className={`badge ${deliveryInfo.tone}`}>{deliveryInfo.label}</span>
@@ -238,7 +187,7 @@ export function PaymentClient({ orderId }: PaymentClientProps) {
     );
   }
 
-  if (failedStatuses.has(order.status)) {
+  if (orderIsFailed(order.status)) {
     return (
       <div className="card payment-card success-state" style={{ borderColor: "var(--danger)" }}>
         <TriangleAlert size={28} color="var(--danger)" />

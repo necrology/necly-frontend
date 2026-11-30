@@ -1,7 +1,11 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { getOrderMock } = vi.hoisted(() => ({ getOrderMock: vi.fn() }));
+const { getOrderMock, listAccessMock, resendAccessEmailMock } = vi.hoisted(() => ({
+  getOrderMock: vi.fn(),
+  listAccessMock: vi.fn(),
+  resendAccessEmailMock: vi.fn(),
+}));
 
 vi.mock("@/lib/api", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/api")>();
@@ -9,6 +13,11 @@ vi.mock("@/lib/api", async (importOriginal) => {
     ...actual,
     DEMO_MODE: false,
     checkoutApi: { ...actual.checkoutApi, getOrder: getOrderMock },
+    accountOtpApi: {
+      ...actual.accountOtpApi,
+      listAccess: listAccessMock,
+      resendAccessEmail: resendAccessEmailMock,
+    },
     bootstrapAuth: vi.fn().mockResolvedValue({ id: "usr-1" }),
   };
 });
@@ -18,6 +27,60 @@ import { PaymentClient } from "./payment-client";
 describe("halaman pembayaran (live)", () => {
   beforeEach(() => {
     getOrderMock.mockReset();
+    listAccessMock.mockReset().mockResolvedValue({ items: [], otp_inbox_ready: true });
+    resendAccessEmailMock.mockReset().mockResolvedValue(undefined);
+  });
+
+  it("menampilkan status pengiriman 'sedang disiapkan' saat pesanan dibayar tapi akses belum ada", async () => {
+    getOrderMock.mockResolvedValue({
+      id: "ord-1",
+      number: "NCL-260906-001",
+      status: "processing",
+      subtotal: 500_000,
+      discount: 0,
+      total: 512_500,
+      currency: "IDR",
+      items: [],
+    });
+    listAccessMock.mockResolvedValue({ items: [], otp_inbox_ready: true });
+
+    render(<PaymentClient orderId="ord-1" />);
+
+    await waitFor(() => expect(screen.getByText("Akses akun sedang disiapkan")).toBeInTheDocument());
+    expect(screen.queryByRole("button", { name: /Kirim email/ })).not.toBeInTheDocument();
+  });
+
+  it("menampilkan status 'terkirim ke email' dan tombol Kirim email sebagai fallback", async () => {
+    getOrderMock.mockResolvedValue({
+      id: "ord-1",
+      number: "NCL-260906-001",
+      status: "processing",
+      subtotal: 500_000,
+      discount: 0,
+      total: 512_500,
+      currency: "IDR",
+      items: [],
+    });
+    listAccessMock.mockResolvedValue({
+      otp_inbox_ready: true,
+      items: [{
+        order_item_id: "item-1",
+        product_name: "Netflix",
+        duration_name: "1 Bulan",
+        account_label: "A",
+        account_email: "a@b.test",
+        access_code_status: "valid",
+      }],
+    });
+
+    render(<PaymentClient orderId="ord-1" />);
+
+    await waitFor(() => expect(screen.getByText("Akses terkirim ke email")).toBeInTheDocument());
+    const resendButton = screen.getByRole("button", { name: /Kirim email/ });
+    fireEvent.click(resendButton);
+
+    await waitFor(() => expect(resendAccessEmailMock).toHaveBeenCalledWith("ord-1"));
+    expect(await screen.findByText("Email akses akun telah dikirim ulang ke email pembeli terverifikasi.")).toBeInTheDocument();
   });
 
   it("memuat status pesanan otomatis setelah kembali dari Xendit", async () => {
@@ -122,6 +185,70 @@ describe("halaman pembayaran (live)", () => {
       );
     },
   );
+
+  it("menampilkan status 'akses siap' saat akun sudah dialokasikan tanpa kode otomatis aktif", async () => {
+    getOrderMock.mockResolvedValue({
+      id: "ord-1",
+      number: "NCL-260906-001",
+      status: "delivered",
+      subtotal: 500_000,
+      discount: 0,
+      total: 512_500,
+      currency: "IDR",
+      items: [],
+    });
+    listAccessMock.mockResolvedValue({
+      otp_inbox_ready: false,
+      items: [{
+        order_item_id: "item-1",
+        product_name: "Netflix",
+        duration_name: "1 Bulan",
+        account_label: "A",
+        account_email: "a@b.test",
+      }],
+    });
+
+    render(<PaymentClient orderId="ord-1" />);
+
+    await waitFor(() =>
+      expect(screen.getByText("Akses siap — lihat di halaman pesanan")).toBeInTheDocument(),
+    );
+    expect(screen.getByRole("button", { name: /Kirim email/ })).toBeInTheDocument();
+  });
+
+  it("menampilkan umpan balik gagal saat endpoint kirim email menolak", async () => {
+    getOrderMock.mockResolvedValue({
+      id: "ord-1",
+      number: "NCL-260906-001",
+      status: "processing",
+      subtotal: 500_000,
+      discount: 0,
+      total: 512_500,
+      currency: "IDR",
+      items: [],
+    });
+    listAccessMock.mockResolvedValue({
+      otp_inbox_ready: true,
+      items: [{
+        order_item_id: "item-1",
+        product_name: "Netflix",
+        duration_name: "1 Bulan",
+        account_label: "A",
+        account_email: "a@b.test",
+        access_code_status: "valid",
+      }],
+    });
+    resendAccessEmailMock.mockRejectedValue(new Error("500"));
+
+    render(<PaymentClient orderId="ord-1" />);
+
+    fireEvent.click(await screen.findByRole("button", { name: /Kirim email/ }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Gagal mengirim ulang email akses. Silakan coba lagi atau hubungi dukungan.",
+    );
+    expect(screen.queryByText(/dikirim ulang ke email pembeli/)).not.toBeInTheDocument();
+  });
 
   it("menampilkan error saat gagal mengambil pesanan", async () => {
     getOrderMock.mockRejectedValue(new Error("Not found"));

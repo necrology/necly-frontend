@@ -8,6 +8,14 @@ import { OrderNumberCopy } from "@/components/order-number-copy";
 import { StatusBadge } from "@/components/status-badge";
 import { formatDateTimeID, formatIDR } from "@/lib/money";
 import { getOrderSteps, normalizeOrderStatus, orderStatusLabel } from "@/lib/order-status";
+import {
+  accessDeliveryCopy,
+  accessDeliveryStatus,
+  orderHasAccountAccess,
+  RESEND_ACCESS_FAILURE,
+  RESEND_ACCESS_SUCCESS,
+  type AccessDeliveryStatus,
+} from "@/lib/access-delivery";
 import { cn } from "@/lib/utils";
 
 interface OrderClientProps {
@@ -55,6 +63,19 @@ function cooldownFrom(value: unknown) {
 
 function MailIcon() {
   return <span aria-hidden="true" className="order-access-mail-icon">@</span>;
+}
+
+function deliveryIcon(status: AccessDeliveryStatus) {
+  switch (status) {
+    case "preparing":
+      return <LoaderCircle className="commerce-spin" size={20} style={{ color: "var(--brand)" }} />;
+    case "sent":
+      return <Truck size={20} style={{ color: "var(--success)" }} />;
+    case "ready":
+      return <Check size={20} style={{ color: "var(--success)" }} />;
+    default:
+      return <KeyRound size={20} style={{ color: "var(--muted)" }} />;
+  }
 }
 
 const paymentStatusLabels: Record<string, string> = {
@@ -157,7 +178,7 @@ function OrderClientInner({ orderId }: OrderClientProps) {
       setOrder(data);
       // Akses akun hanya ada setelah admin mengirim pesanan. Pesanan yang masih
       // menunggu pembayaran/approval tidak perlu memanggil endpoint ini.
-      if (["processing", "shipped", "delivered", "completed"].includes(data.status)) {
+      if (orderHasAccountAccess(data.status)) {
         try {
           const nextAccess = await accountOtpApi.listAccess(orderId);
           setAccess(nextAccess);
@@ -257,66 +278,10 @@ function OrderClientInner({ orderId }: OrderClientProps) {
     }
   };
 
-  // Hitung status pengiriman akses berdasarkan status order dan data akses
-  const computeDeliveryStatus = (order: ApiOrder, access: ApiAccountAccessResponse | null): "preparing" | "sent" | "ready" | "unavailable" => {
-    const paidStatuses = new Set(["paid", "fulfilling", "processing", "shipped", "delivered", "completed"]);
-    const failedStatuses = new Set(["cancelled", "canceled", "expired", "refunded"]);
-
-    if (!paidStatuses.has(order.status) || failedStatuses.has(order.status)) {
-      return "unavailable";
-    }
-    if (!access || access.items.length === 0) {
-      return "preparing";
-    }
-    const hasSentAccess = access.items.some(
-      (item) => item.access_code_status === "valid" || item.access_code_status === "expired",
-    );
-    if (hasSentAccess) {
-      return "sent";
-    }
-    if (access.items.some((item) => item.access_code_status === "unavailable")) {
-      return "preparing";
-    }
-    return "ready";
-  };
-
-  const deliveryStatus = order ? computeDeliveryStatus(order, access) : "unavailable";
-
-  const deliveryStatusInfo = (() => {
-    switch (deliveryStatus) {
-      case "preparing":
-        return {
-          label: "Akses akun sedang disiapkan",
-          description: "Tim kami sedang memproses pengiriman akun ke email Anda. Mohon tunggu sebentar.",
-          icon: <LoaderCircle className="commerce-spin" size={20} style={{ color: "var(--brand)" }} />,
-          tone: "status-warning",
-        };
-      case "sent":
-        return {
-          label: "Akses terkirim ke email",
-          description: "Email berisi detail akses akun telah dikirim ke email pembeli terverifikasi. Periksa kotak masuk (dan spam).",
-          icon: <Truck size={20} style={{ color: "var(--success)" }} />,
-          tone: "status-success",
-        };
-      case "ready":
-        return {
-          label: "Akses siap — lihat di halaman pesanan",
-          description: "Detail akses akun tersedia di halaman ini. Anda juga bisa meminta kirim ulang email jika diperlukan.",
-          icon: <Check size={20} style={{ color: "var(--success)" }} />,
-          tone: "status-success",
-        };
-      case "unavailable":
-      default:
-        return {
-          label: "Pengiriman belum tersedia",
-          description: "Akses akun akan dikirim setelah pembayaran dikonfirmasi dan pesanan disetujui.",
-          icon: <KeyRound size={20} style={{ color: "var(--muted)" }} />,
-          tone: "status-info",
-        };
-    }
-  })();
-
-  const canResendAccessEmail = ["sent", "ready"].includes(deliveryStatus);
+  // Status pengiriman akses dihitung dari status pesanan + data akses server,
+  // bukan dari asumsi bahwa auto-deliver sudah aktif.
+  const deliveryStatus = order ? accessDeliveryStatus(order, access) : "unavailable";
+  const deliveryInfo = accessDeliveryCopy(deliveryStatus);
 
   const handleResendAccessEmail = async () => {
     if (!order || resendingAccess) return;
@@ -324,21 +289,10 @@ function OrderClientInner({ orderId }: OrderClientProps) {
     setResendAccessNotice("");
     setResendAccessError("");
     try {
-      // Endpoint resend email akses akun (backend WIP: POST /orders/:id/resend-access)
-      await fetch(`${process.env.NEXT_PUBLIC_API_URL}/orders/${encodeURIComponent(order.id)}/resend-access`, {
-        method: "POST",
-        credentials: "include",
-      });
-      setResendAccessNotice("Email akses akun telah dikirim ulang ke email pembeli terverifikasi.");
-      // Refresh status akses
-      try {
-        const accessData = await accountOtpApi.listAccess(order.id);
-        setAccess(accessData);
-      } catch {
-        // biarkan
-      }
+      await accountOtpApi.resendAccessEmail(order.id);
+      setResendAccessNotice(RESEND_ACCESS_SUCCESS);
     } catch {
-      setResendAccessError("Gagal mengirim ulang email akses. Silakan coba lagi atau hubungi dukungan.");
+      setResendAccessError(RESEND_ACCESS_FAILURE);
     } finally {
       setResendingAccess(false);
     }
@@ -425,11 +379,9 @@ function OrderClientInner({ orderId }: OrderClientProps) {
               </span>
             </div>
           )}
-          {access && access.items.length > 0 && (
-            <section className="card order-access" style={{ padding: 27 }}>
-              <h2 className="h3"><KeyRound size={17} aria-hidden="true" /> Akses akun &amp; OTP</h2>
-
-              {/* Status pengiriman akses */}
+          {deliveryStatus !== "unavailable" && (
+            <section className="card" style={{ padding: 22 }} aria-labelledby="order-delivery-status-heading">
+              <h2 className="h3" id="order-delivery-status-heading">Status pengiriman akses</h2>
               <div
                 style={{
                   display: "flex",
@@ -439,18 +391,18 @@ function OrderClientInner({ orderId }: OrderClientProps) {
                   borderRadius: 8,
                   background: "var(--surface)",
                   border: "1px solid var(--border)",
-                  marginBottom: 16,
+                  marginTop: 12,
                 }}
                 role="status"
               >
-                <div style={{ flexShrink: 0 }}>{deliveryStatusInfo.icon}</div>
+                <div style={{ flexShrink: 0 }}>{deliveryIcon(deliveryStatus)}</div>
                 <div style={{ flex: 1 }}>
                   <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 4 }}>
-                    <span className={`badge ${deliveryStatusInfo.tone}`}>{deliveryStatusInfo.label}</span>
+                    <span className={`badge ${deliveryInfo.tone}`}>{deliveryInfo.label}</span>
                   </div>
-                  <p className="muted small" style={{ margin: 0 }}>{deliveryStatusInfo.description}</p>
+                  <p className="muted small" style={{ margin: 0 }}>{deliveryInfo.description}</p>
                 </div>
-                {canResendAccessEmail && (
+                {deliveryInfo.canResendEmail && (
                   <button
                     className="button button-secondary button-sm"
                     type="button"
@@ -464,6 +416,12 @@ function OrderClientInner({ orderId }: OrderClientProps) {
               </div>
               {resendAccessNotice && <p className="notice success" role="status" style={{ marginTop: 12 }}>{resendAccessNotice}</p>}
               {resendAccessError && <p className="notice" role="alert" style={{ marginTop: 12, color: "var(--danger)" }}>{resendAccessError}</p>}
+            </section>
+          )}
+          {access && access.items.length > 0 && (
+            <section className="card order-access" style={{ padding: 27 }}>
+              <h2 className="h3"><KeyRound size={17} aria-hidden="true" /> Akses akun &amp; OTP</h2>
+
               <p className="muted small" style={{ marginTop: 8 }}>
                 Kode akses otomatis dikirim bersama email akun dan berlaku selama 5 menit. Ikuti alur
                 login platform dengan email dan password akun. Buka halaman Ambil OTP hanya jika platform
