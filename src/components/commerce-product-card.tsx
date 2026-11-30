@@ -1,6 +1,6 @@
 "use client";
 
-import { CheckCircle2, Clock3, Eye, Flame, ShoppingCart, Sparkles, Trophy, Zap } from "lucide-react";
+import { CheckCircle2, CircleAlert, Clock3, Eye, Flame, ShoppingCart, Sparkles, Trophy, Zap } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -35,6 +35,10 @@ export function CommerceProductCard({ product, compact = false, actionLabel = "P
 
   const firstPriceOption = product.priceOptions?.find((option) => (option.stock ?? product.stock) > 0);
   const isOutOfStock = !firstPriceOption;
+  // Katalog ("Layanan") harus memberi tahu daftar tunggu SEBELUM user menekan
+  // Pesan — permintaan QA baris 134. Teks ini sama dengan halaman detail produk.
+  const waitlistCopy = "Stok habis, saat ini masuk daftar tunggu";
+  const stockPillLabel = product.stock <= 10 ? "Stok Terbatas" : "Stok Tersedia";
 
   const handleAddToCart = () => {
     if (!firstPriceOption) return;
@@ -99,14 +103,21 @@ export function CommerceProductCard({ product, compact = false, actionLabel = "P
         <p className="commerce-package">{product.packageName}</p>
         <p className="commerce-price"><strong>{formatRupiahLabel(product.price)}</strong><span>/ bulan</span>{compact && <s>{formatRupiahLabel(product.providerPrice)}</s>}</p>
         {compact ? (
-          comingSoon ? null : (
+          comingSoon ? null : isOutOfStock ? (
+            <p className="commerce-stock-ready is-empty"><CircleAlert size={13} aria-hidden="true" />{waitlistCopy}</p>
+          ) : (
             <div className="commerce-stock">
-              <span className={`commerce-stock-pill ${product.stock <= 10 ? "limited" : "ready"}`}>{product.stock <= 10 ? "Stok Terbatas" : "Stok Tersedia"}</span>
+              <span className={`commerce-stock-pill ${stockPillLabel === "Stok Terbatas" ? "limited" : "ready"}`}>{stockPillLabel}</span>
               <span className="commerce-stock-bar"><i style={{ width: `${Math.min(100, Math.round((product.stock / 20) * 100))}%` }} /></span>
             </div>
           )
         ) : (
-          <ul className="commerce-benefits">{product.benefits.map((benefit) => <li key={benefit}><CheckCircle2 size={13} />{benefit}</li>)}</ul>
+          <>
+            <ul className="commerce-benefits">{product.benefits.map((benefit) => <li key={benefit}><CheckCircle2 size={13} />{benefit}</li>)}</ul>
+            {!comingSoon && isOutOfStock && (
+              <p className="commerce-stock-ready is-empty" role="status"><CircleAlert size={13} aria-hidden="true" />{waitlistCopy}</p>
+            )}
+          </>
         )}
       </div>
       <div className="commerce-card-actions">
