@@ -1,6 +1,6 @@
 "use client";
 
-import { AlertTriangle, ArrowLeft, CreditCard, MailCheck, PackageCheck, RefreshCw, RotateCw, ShieldCheck } from "lucide-react";
+import { AlertTriangle, ArrowLeft, CheckCircle2, CreditCard, Loader2, MailCheck, PackageCheck, RefreshCw, RotateCw, ShieldCheck } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { PageHeader } from "@/components/page-header";
@@ -427,7 +427,11 @@ export function AdminOrderDetail({ orderId }: { orderId: string }) {
                 onClick={() => void openSendPicker()}
                 disabled={pickerLoading || pickerSubmitting}
               >
-                <MailCheck size={13} /> {sendLabel}
+                {pickerSubmitting ? (
+                  <> <Loader2 size={13} className="commerce-spin" aria-hidden="true" /> Memproses…</>
+                ) : (
+                  <> <MailCheck size={13} /> {sendLabel}</>
+                )}
               </button>
             )}
             {canRevoke && (
@@ -452,6 +456,12 @@ export function AdminOrderDetail({ orderId }: { orderId: string }) {
 
       {actionNotice && <div className="notice success" role="status">{actionNotice}</div>}
       {actionError && <div className="notice" role="alert" style={{ color: "var(--danger)" }}>{actionError}</div>}
+      {(pickerSubmitting || retryingId !== null) && (
+        <div className="notice" role="status" style={{ display: "flex", alignItems: "center", gap: 8 }}>
+          <Loader2 size={13} className="commerce-spin" aria-hidden="true" />
+          Sedang memproses pengiriman, mohon tunggu—jangan tutup halaman ini.
+        </div>
+      )}
 
       <section className="status-pair" aria-label="Status pembayaran dan pengiriman">
         <article className="card panel">
@@ -719,7 +729,11 @@ export function AdminOrderDetail({ orderId }: { orderId: string }) {
                               onClick={() => void retryDelivery(delivery)}
                               disabled={retryingId === delivery.id}
                             >
-                              <RotateCw size={13} />
+                              {retryingId === delivery.id ? (
+                                <Loader2 size={13} className="commerce-spin" aria-hidden="true" />
+                              ) : (
+                                <RotateCw size={13} />
+                              )}
                             </button>
                           )}
                           {canReplace && (

@@ -4,6 +4,7 @@ import {
   AlertTriangle,
   Boxes,
   ClipboardList,
+  Loader2,
   Pencil,
   Plus,
   Power,
@@ -1031,6 +1032,7 @@ export default function InventoryPage() {
                 Batal
               </button>
               <button className="button button-primary" type="button" onClick={applyStatusChange} disabled={submitting}>
+                {submitting && <Loader2 size={13} className="commerce-spin" aria-hidden="true" />}
                 {submitting ? "Menyimpan…" : pendingStatus.nextStatus === "active" ? "Ya, aktifkan" : "Ya, nonaktifkan"}
               </button>
             </>
@@ -1056,6 +1058,7 @@ export default function InventoryPage() {
                 Batal
               </button>
               <button className="button button-primary" type="submit" form="inventory-account-form" disabled={submitting}>
+                {submitting && <Loader2 size={13} className="commerce-spin" aria-hidden="true" />}
                 {submitting ? "Menyimpan…" : accountForm.mode === "create" ? "Simpan akun" : "Simpan perubahan"}
               </button>
             </>
@@ -1173,6 +1176,7 @@ export default function InventoryPage() {
                   <p style={{ margin: "0 0 12px" }}>{pendingSave.summary}</p>
                   <div className="table-actions" style={{ justifyContent: "flex-start" }}>
                     <button className="button button-primary button-sm" type="button" onClick={applyAccountUpdate} disabled={submitting}>
+                      {submitting && <Loader2 size={13} className="commerce-spin" aria-hidden="true" />}
                       {submitting ? "Menyimpan…" : "Ya, terapkan perubahan"}
                     </button>
                     <button className="button button-secondary button-sm" type="button" onClick={() => setPendingSave(null)} disabled={submitting}>
@@ -1203,6 +1207,7 @@ export default function InventoryPage() {
                 form="inventory-quota-form"
                 disabled={submitting || !selectedSlotAccount || selectedSlotAccount.remainingSlots === 0}
               >
+                {submitting && <Loader2 size={13} className="commerce-spin" aria-hidden="true" />}
                 {submitting ? "Menyimpan…" : "Simpan kuota"}
               </button>
             </>
@@ -1283,6 +1288,7 @@ export default function InventoryPage() {
                   </p>
                   <div className="table-actions" style={{ justifyContent: "flex-start" }}>
                     <button className="button button-primary button-sm" type="button" onClick={applyQuotaCreation} disabled={submitting}>
+                      {submitting && <Loader2 size={13} className="commerce-spin" aria-hidden="true" />}
                       {submitting ? "Menyimpan…" : "Ya, tambahkan kuota"}
                     </button>
                     <button className="button button-secondary button-sm" type="button" onClick={() => setPendingQuota(null)} disabled={submitting}>
@@ -1312,7 +1318,9 @@ export default function InventoryPage() {
           />
         </div>
         {loadingAllAccounts && (
-          <span className="muted" style={{ fontSize: 9 }} role="status">Mencari di semua akun…</span>
+          <span className="muted" style={{ fontSize: 9, display: "inline-flex", alignItems: "center", gap: 5 }} role="status">
+            <Loader2 size={11} className="commerce-spin" aria-hidden="true" /> Mencari di semua akun…
+          </span>
         )}
         {loading && <span className="skeleton" style={{ width: 60, height: 16 }} />}
       </div>
@@ -1328,6 +1336,7 @@ export default function InventoryPage() {
             onClick={loadMoreAccounts}
             disabled={loadingMoreAccounts}
           >
+            {loadingMoreAccounts && <Loader2 size={13} className="commerce-spin" aria-hidden="true" />}
             {loadingMoreAccounts ? "Memuat…" : "Muat lebih banyak akun"}
           </button>
         )}
@@ -1500,7 +1509,9 @@ function AccountRows({
                 <span className="muted" style={{ fontSize: 10 }}>Hanya baca. Kredensial tidak ditampilkan.</span>
               </div>
               {assignment?.loading ? (
-                <p className="muted" style={{ margin: 0, fontSize: 11 }}>Memuat assignment…</p>
+                <p className="muted" style={{ margin: 0, fontSize: 11, display: "flex", alignItems: "center", gap: 6 }}>
+                  <Loader2 size={11} className="commerce-spin" aria-hidden="true" /> Memuat assignment…
+                </p>
               ) : !assignment || assignment.rows.length === 0 ? (
                 assignment?.error ? (
                   <p role="alert" style={{ margin: 0, color: "var(--danger)", fontSize: 11 }}>{assignment.error}</p>
@@ -1553,6 +1564,7 @@ function AccountRows({
                         onClick={onLoadMoreAssignments}
                         disabled={assignment.loadingMore}
                       >
+                        {assignment.loadingMore && <Loader2 size={13} className="commerce-spin" aria-hidden="true" />}
                         {assignment.loadingMore ? "Memuat…" : "Muat assignment berikutnya"}
                       </button>
                     </div>

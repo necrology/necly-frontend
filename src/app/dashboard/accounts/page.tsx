@@ -5,6 +5,7 @@ import {
   ClipboardList,
   Eye,
   KeyRound,
+  Loader2,
   Pencil,
   Plus,
   Search,
@@ -1095,6 +1096,7 @@ export default function AccountsPage() {
                 Batal
               </button>
               <button className="button button-primary" type="submit" form="account-form" disabled={submitting}>
+                {submitting && <Loader2 size={13} className="commerce-spin" aria-hidden="true" />}
                 {submitting ? "Menyimpan…" : form.mode === "create" ? "Simpan akun" : "Simpan perubahan"}
               </button>
             </>
@@ -1380,6 +1382,7 @@ export default function AccountsPage() {
                 onClick={confirmDelete}
                 disabled={submitting}
               >
+                {submitting && <Loader2 size={13} className="commerce-spin" aria-hidden="true" />}
                 {submitting ? "Menghapus…" : "Ya, hapus akun"}
               </button>
             </>
@@ -1409,7 +1412,9 @@ export default function AccountsPage() {
           }
         >
           {otp.loading ? (
-            <p className="muted" style={{ margin: 0, fontSize: 12 }}>Membuat kode OTP…</p>
+            <p className="muted" style={{ margin: 0, fontSize: 12, display: "flex", alignItems: "center", gap: 6 }}>
+              <Loader2 size={12} className="commerce-spin" aria-hidden="true" /> Membuat kode OTP…
+            </p>
           ) : otp.error ? (
             <div>
               <p role="alert" style={{ margin: "0 0 12px", color: "var(--danger)", fontSize: 12 }}>
@@ -1472,6 +1477,7 @@ export default function AccountsPage() {
                 form="slot-form"
                 disabled={submitting || !slotAccount || !canCreateSlots(slotAccount)}
               >
+                {submitting && <Loader2 size={13} className="commerce-spin" aria-hidden="true" />}
                 {submitting ? "Menyimpan…" : "Simpan slot"}
               </button>
             </>

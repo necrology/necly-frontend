@@ -1,6 +1,6 @@
 "use client";
 
-import { Edit3, Plus, Search, Trash2 } from "lucide-react";
+import { Edit3, Loader2, Plus, Search, Trash2 } from "lucide-react";
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { Modal } from "@/components/modal";
 import { PageHeader } from "@/components/page-header";
@@ -270,6 +270,7 @@ export default function DashboardCategoriesPage() {
                 Batal
               </button>
               <button className="button button-primary" type="submit" form="category-form" disabled={submitting}>
+                {submitting && <Loader2 size={13} className="commerce-spin" aria-hidden="true" />}
                 {submitting ? "Menyimpan…" : "Simpan kategori"}
               </button>
             </>
@@ -365,6 +366,7 @@ export default function DashboardCategoriesPage() {
                 Batal
               </button>
               <button className="button button-primary" type="button" onClick={() => void confirmDelete()} disabled={deleting}>
+                {deleting && <Loader2 size={13} className="commerce-spin" aria-hidden="true" />}
                 {deleting ? "Menghapus…" : "Hapus kategori"}
               </button>
             </>
