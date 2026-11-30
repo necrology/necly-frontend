@@ -12,6 +12,7 @@ import { adminApi, bootstrapAuth, DEMO_MODE, type ApiOrder } from "@/lib/api";
 import { mapApiOrderPayment } from "@/lib/admin-mappers";
 import { downloadCsv } from "@/lib/csv";
 import type { Payment } from "@/lib/types";
+import { useAutoSync } from "@/lib/use-auto-sync";
 import { useSearchQueryParam } from "@/lib/use-search-query-param";
 
 const STATUS_FILTERS = ["Semua", "Berhasil", "Menunggu", "Dikembalikan", "Kedaluwarsa", "Gagal"] as const;
@@ -36,8 +37,10 @@ export default function PaymentsPage() {
   const [loadingMore, setLoadingMore] = useState(false);
   const [loadMoreError, setLoadMoreError] = useState("");
 
-  const loadPayments = useCallback(async () => {
-    setLoading(true);
+  const loadPayments = useCallback(async (options?: { silent?: boolean }) => {
+    // Refresh otomatis (tab kembali aktif) tidak menampilkan skeleton agar
+    // tabel yang sudah terbaca tidak berkedip.
+    if (!options?.silent) setLoading(true);
     setError(null);
     try {
       const user = await bootstrapAuth();
@@ -76,6 +79,12 @@ export default function PaymentsPage() {
     }
     void Promise.resolve().then(() => loadPayments());
   }, [loadPayments]);
+
+  // Auto-sync: saat tab kembali aktif, muat ulang halaman pertama supaya
+  // pembayaran baru (dari checkout/mutasi admin lain) dan kartu metriknya
+  // langsung terlihat tanpa reload manual. Offset halaman di-reset karena
+  // daftar diambil ulang dari server, bukan ditambahkan ke data lama.
+  useAutoSync(() => loadPayments({ silent: true }), { enabled: !DEMO_MODE });
 
   const loadMorePayments = useCallback(async () => {
     if (DEMO_MODE || loadingMore || loadedOrders >= totalOrders) return;
