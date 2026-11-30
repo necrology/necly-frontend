@@ -1,6 +1,6 @@
 "use client";
 
-import { Plus, Search, TicketCheck } from "lucide-react";
+import { Loader2, Plus, Search, TicketCheck } from "lucide-react";
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { MetricCard } from "@/components/metric-card";
 import { Modal } from "@/components/modal";
@@ -29,6 +29,7 @@ export default function VouchersPage() {
   const [actionError, setActionError] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [loading, setLoading] = useState(!DEMO_MODE);
+  const [toggling, setToggling] = useState<string | null>(null);
   const [apiVouchers, setApiVouchers] = useState<Voucher[] | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -85,17 +86,18 @@ export default function VouchersPage() {
 
   const toggle = async (voucher: Voucher) => {
     setActionError("");
-    if (DEMO_MODE) {
-      setItems((current) =>
-        current.map((item) => (item.code === voucher.code ? { ...item, active: !item.active } : item)),
-      );
-      return;
-    }
-    if (!voucher.id) {
-      setActionError(`Voucher ${voucher.code} tidak memiliki ID server; muat ulang daftar.`);
-      return;
-    }
+    setToggling(voucher.code);
     try {
+      if (DEMO_MODE) {
+        setItems((current) =>
+          current.map((item) => (item.code === voucher.code ? { ...item, active: !item.active } : item)),
+        );
+        return;
+      }
+      if (!voucher.id) {
+        setActionError(`Voucher ${voucher.code} tidak memiliki ID server; muat ulang daftar.`);
+        return;
+      }
       await adminApi.updateVoucher(voucher.id, { active: !voucher.active });
       setNotice(`Voucher ${voucher.code} ${voucher.active ? "dinonaktifkan" : "diaktifkan"}.`);
       await loadVouchers();
@@ -105,6 +107,8 @@ export default function VouchersPage() {
           ? `Gagal mengubah status voucher: ${failure.message}`
           : "Gagal mengubah status voucher.",
       );
+    } finally {
+      setToggling(null);
     }
   };
 
@@ -321,8 +325,10 @@ export default function VouchersPage() {
                       type="button"
                       aria-label={`${voucher.active ? "Nonaktifkan" : "Aktifkan"} ${voucher.code}`}
                       onClick={() => void toggle(voucher)}
-                      disabled={!DEMO_MODE && !voucher.id}
-                    />
+                      disabled={!DEMO_MODE && !voucher.id || toggling === voucher.code}
+                    >
+                      {toggling === voucher.code && <Loader2 size={13} className="commerce-spin" aria-hidden="true" />}
+                    </button>
                   </td>
                 </tr>
               ))}
