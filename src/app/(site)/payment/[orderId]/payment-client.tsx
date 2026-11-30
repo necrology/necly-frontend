@@ -1,37 +1,72 @@
 "use client";
 
-import { Check, Clock3, ExternalLink, RefreshCw, ShieldCheck, TriangleAlert } from "lucide-react";
+import { Check, Clock3, ExternalLink, LoaderCircle, RefreshCw, ShieldCheck, TriangleAlert, Truck } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { OrderNumberCopy } from "@/components/order-number-copy";
 import { formatIDR } from "@/lib/money";
-import { bootstrapAuth, checkoutApi, DEMO_MODE, type ApiOrder } from "@/lib/api";
+import { bootstrapAuth, checkoutApi, accountOtpApi, DEMO_MODE, type ApiOrder, type ApiAccountAccessResponse } from "@/lib/api";
+import {
+  accessDeliveryCopy,
+  accessDeliveryStatus,
+  orderHasAccountAccess,
+  orderIsFailed,
+  orderIsPaid,
+  RESEND_ACCESS_FAILURE,
+  RESEND_ACCESS_SUCCESS,
+  type AccessDeliveryStatus,
+} from "@/lib/access-delivery";
 
 interface PaymentClientProps {
   orderId: string;
 }
 
-const paidStatuses = new Set(["paid", "fulfilling", "processing", "shipped", "delivered", "completed"]);
-const failedStatuses = new Set(["cancelled", "canceled", "expired", "refunded"]);
+function deliveryIcon(status: AccessDeliveryStatus) {
+  switch (status) {
+    case "preparing":
+      return <LoaderCircle className="commerce-spin" size={28} style={{ color: "var(--brand)" }} />;
+    case "sent":
+      return <Truck size={28} style={{ color: "var(--success)" }} />;
+    case "ready":
+      return <Check size={28} style={{ color: "var(--success)" }} />;
+    default:
+      return <Clock3 size={28} style={{ color: "var(--muted)" }} />;
+  }
+}
 
 export function PaymentClient({ orderId }: PaymentClientProps) {
   const [demoCompleted, setDemoCompleted] = useState(false);
   const [loading, setLoading] = useState(!DEMO_MODE);
   const [order, setOrder] = useState<ApiOrder | null>(null);
+  const [access, setAccess] = useState<ApiAccountAccessResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [resending, setResending] = useState(false);
+  const [resendNotice, setResendNotice] = useState("");
+  const [resendError, setResendError] = useState("");
 
   const loadOrder = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
-      // Kembali dari hosted checkout memuat ulang halaman, sehingga token di
-      // memori hilang; pulihkan sesi dari refresh cookie sebelum membaca order.
       const user = await bootstrapAuth();
       if (!user) {
         setError("Sesi Anda sudah berakhir. Masuk kembali untuk memeriksa pembayaran.");
         return;
       }
-      setOrder(await checkoutApi.getOrder(orderId));
+      const orderData = await checkoutApi.getOrder(orderId);
+      setOrder(orderData);
+
+      // Ambil status akses akun jika pesanan sudah berhak
+      if (orderHasAccountAccess(orderData.status)) {
+        try {
+          const accessData = await accountOtpApi.listAccess(orderId);
+          setAccess(accessData);
+        } catch {
+          setAccess(null);
+        }
+      } else {
+        setAccess(null);
+      }
     } catch {
       setError("Gagal memuat status pembayaran. Silakan coba lagi.");
     } finally {
@@ -48,13 +83,30 @@ export function PaymentClient({ orderId }: PaymentClientProps) {
     return () => { cancelled = true; };
   }, [loadOrder]);
 
-  // The browser may return before Xendit's webhook reaches the backend. Poll
-  // only while payment is pending; the order API remains the source of truth.
   useEffect(() => {
     if (DEMO_MODE || order?.status !== "pending_payment") return;
     const timer = window.setTimeout(() => void loadOrder(), 5000);
     return () => window.clearTimeout(timer);
   }, [loadOrder, order?.status]);
+
+  const handleResend = async () => {
+    if (!order || resending) return;
+    setResending(true);
+    setResendNotice("");
+    setResendError("");
+    try {
+      await accountOtpApi.resendAccessEmail(order.id);
+      setResendNotice(RESEND_ACCESS_SUCCESS);
+    } catch {
+      setResendError(RESEND_ACCESS_FAILURE);
+    } finally {
+      setResending(false);
+    }
+  };
+
+  const deliveryStatus = order ? accessDeliveryStatus(order, access) : "unavailable";
+  const deliveryInfo = accessDeliveryCopy(deliveryStatus);
+  const canResend = deliveryInfo.canResendEmail;
 
   if (DEMO_MODE) {
     if (demoCompleted) {
@@ -79,7 +131,7 @@ export function PaymentClient({ orderId }: PaymentClientProps) {
   }
 
   if (loading && !order) {
-    return <div className="card payment-card success-state"><RefreshCw className="commerce-spin" size={28} /><h2 className="h3">Memeriksa status pembayaran…</h2></div>;
+    return <div className="card payment-card success-state"><LoaderCircle className="commerce-spin" size={28} /><h2 className="h3">Memeriksa status pembayaran…</h2></div>;
   }
 
   if (error && !order) {
@@ -95,18 +147,47 @@ export function PaymentClient({ orderId }: PaymentClientProps) {
 
   if (!order) return null;
 
-  if (paidStatuses.has(order.status)) {
+  if (orderIsPaid(order.status)) {
     return (
       <div className="card payment-card success-state">
         <span className="success-mark"><Check size={25} /></span>
         <span className="badge status-success">Pembayaran dikonfirmasi</span>
         <h1 className="h2" style={{ fontSize: 28 }}>Pembayaran berhasil</h1>
         <p className="muted" style={{ maxWidth: 470, margin: 0 }}>Pesanan {order.number} sudah tercatat dan akan diproses. Semua pesanan Anda tersedia di <Link className="payment-orders-link" href="/orders">Pesanan saya</Link>.</p>
+
+        <section className="delivery-status-card" style={{ marginTop: 24, padding: 20, borderRadius: 12, background: "var(--surface)", border: "1px solid var(--border)" }}>
+          <div style={{ display: "flex", alignItems: "flex-start", gap: 12 }}>
+            <div style={{ flexShrink: 0 }}>{deliveryIcon(deliveryStatus)}</div>
+            <div style={{ flex: 1 }}>
+              <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 6 }}>
+                <span className={`badge ${deliveryInfo.tone}`}>{deliveryInfo.label}</span>
+              </div>
+              <p className="muted small" style={{ margin: 0 }}>{deliveryInfo.description}</p>
+            </div>
+          </div>
+          {canResend && (
+            <div style={{ marginTop: 16, display: "flex", gap: 8, flexWrap: "wrap" }}>
+              <button
+                className="button button-secondary button-sm"
+                type="button"
+                onClick={handleResend}
+                disabled={resending}
+              >
+                {resending ? <LoaderCircle className="commerce-spin" size={14} /> : <>Kirim email <RefreshCw size={14} /></>}
+              </button>
+              <Link className="button button-primary button-sm" href={`/orders/${encodeURIComponent(order.id)}`}>
+                Lihat detail pesanan
+              </Link>
+            </div>
+          )}
+          {resendNotice && <p className="notice success" role="status" style={{ marginTop: 12 }}>{resendNotice}</p>}
+          {resendError && <p className="notice" role="alert" style={{ marginTop: 12, color: "var(--danger)" }}>{resendError}</p>}
+        </section>
       </div>
     );
   }
 
-  if (failedStatuses.has(order.status)) {
+  if (orderIsFailed(order.status)) {
     return (
       <div className="card payment-card success-state" style={{ borderColor: "var(--danger)" }}>
         <TriangleAlert size={28} color="var(--danger)" />

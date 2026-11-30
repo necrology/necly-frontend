@@ -1083,6 +1083,17 @@ export const accountOtpApi = {
       { method: "POST" },
     ),
 
+  /**
+   * Fallback "Kirim email": mengirim ulang email akses akun untuk pesanan yang
+   * sudah terkirim. Melempar `ApiError` bila backend menolak, sehingga UI tidak
+   * menampilkan sukses palsu.
+   */
+  resendAccessEmail: (orderId: string) =>
+    apiRequest<{ sent?: boolean } | void>(
+      `/orders/${encodeURIComponent(orderId)}/resend-access`,
+      { method: "POST" },
+    ),
+
   /** Publik: menukar email akun + kode akses dengan OTP terbaru. */
   lookup: (email: string, code: string) =>
     publicApiRequest<ApiOTPLookup>("/account-otp/lookup", {

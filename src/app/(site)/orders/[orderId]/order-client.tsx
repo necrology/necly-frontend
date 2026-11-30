@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, Circle, ClipboardCopy, CreditCard, ExternalLink, KeyRound, LoaderCircle, PackageCheck, RefreshCw } from "lucide-react";
+import { Check, Circle, ClipboardCopy, CreditCard, ExternalLink, KeyRound, LoaderCircle, PackageCheck, RefreshCw, Truck } from "lucide-react";
 import Link from "next/link";
 import { Suspense, useCallback, useEffect, useState } from "react";
 import { ApiError, bootstrapAuth, checkoutApi, DEMO_MODE, accountOtpApi, type ApiAccountAccessResponse, type ApiOrder, type ApiOTPAccessCode } from "@/lib/api";
@@ -8,6 +8,14 @@ import { OrderNumberCopy } from "@/components/order-number-copy";
 import { StatusBadge } from "@/components/status-badge";
 import { formatDateTimeID, formatIDR } from "@/lib/money";
 import { getOrderSteps, normalizeOrderStatus, orderStatusLabel } from "@/lib/order-status";
+import {
+  accessDeliveryCopy,
+  accessDeliveryStatus,
+  orderHasAccountAccess,
+  RESEND_ACCESS_FAILURE,
+  RESEND_ACCESS_SUCCESS,
+  type AccessDeliveryStatus,
+} from "@/lib/access-delivery";
 import { cn } from "@/lib/utils";
 
 interface OrderClientProps {
@@ -55,6 +63,19 @@ function cooldownFrom(value: unknown) {
 
 function MailIcon() {
   return <span aria-hidden="true" className="order-access-mail-icon">@</span>;
+}
+
+function deliveryIcon(status: AccessDeliveryStatus) {
+  switch (status) {
+    case "preparing":
+      return <LoaderCircle className="commerce-spin" size={20} style={{ color: "var(--brand)" }} />;
+    case "sent":
+      return <Truck size={20} style={{ color: "var(--success)" }} />;
+    case "ready":
+      return <Check size={20} style={{ color: "var(--success)" }} />;
+    default:
+      return <KeyRound size={20} style={{ color: "var(--muted)" }} />;
+  }
 }
 
 const paymentStatusLabels: Record<string, string> = {
@@ -122,6 +143,9 @@ function OrderClientInner({ orderId }: OrderClientProps) {
   const [accessCooldowns, setAccessCooldowns] = useState<Record<string, number>>({});
   const [cooldownNow, setCooldownNow] = useState(() => Date.now());
   const [copiedCode, setCopiedCode] = useState("");
+  const [resendingAccess, setResendingAccess] = useState(false);
+  const [resendAccessNotice, setResendAccessNotice] = useState("");
+  const [resendAccessError, setResendAccessError] = useState("");
 
   const loadOrder = useCallback(async () => {
     setLoading(true);
@@ -154,7 +178,7 @@ function OrderClientInner({ orderId }: OrderClientProps) {
       setOrder(data);
       // Akses akun hanya ada setelah admin mengirim pesanan. Pesanan yang masih
       // menunggu pembayaran/approval tidak perlu memanggil endpoint ini.
-      if (["processing", "shipped", "delivered", "completed"].includes(data.status)) {
+      if (orderHasAccountAccess(data.status)) {
         try {
           const nextAccess = await accountOtpApi.listAccess(orderId);
           setAccess(nextAccess);
@@ -254,6 +278,26 @@ function OrderClientInner({ orderId }: OrderClientProps) {
     }
   };
 
+  // Status pengiriman akses dihitung dari status pesanan + data akses server,
+  // bukan dari asumsi bahwa auto-deliver sudah aktif.
+  const deliveryStatus = order ? accessDeliveryStatus(order, access) : "unavailable";
+  const deliveryInfo = accessDeliveryCopy(deliveryStatus);
+
+  const handleResendAccessEmail = async () => {
+    if (!order || resendingAccess) return;
+    setResendingAccess(true);
+    setResendAccessNotice("");
+    setResendAccessError("");
+    try {
+      await accountOtpApi.resendAccessEmail(order.id);
+      setResendAccessNotice(RESEND_ACCESS_SUCCESS);
+    } catch {
+      setResendAccessError(RESEND_ACCESS_FAILURE);
+    } finally {
+      setResendingAccess(false);
+    }
+  };
+
   if (loading) {
     return (
       <div className="card" style={{ padding: 40, textAlign: "center" }}>
@@ -335,9 +379,49 @@ function OrderClientInner({ orderId }: OrderClientProps) {
               </span>
             </div>
           )}
+          {deliveryStatus !== "unavailable" && (
+            <section className="card" style={{ padding: 22 }} aria-labelledby="order-delivery-status-heading">
+              <h2 className="h3" id="order-delivery-status-heading">Status pengiriman akses</h2>
+              <div
+                style={{
+                  display: "flex",
+                  alignItems: "flex-start",
+                  gap: 12,
+                  padding: 16,
+                  borderRadius: 8,
+                  background: "var(--surface)",
+                  border: "1px solid var(--border)",
+                  marginTop: 12,
+                }}
+                role="status"
+              >
+                <div style={{ flexShrink: 0 }}>{deliveryIcon(deliveryStatus)}</div>
+                <div style={{ flex: 1 }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 4 }}>
+                    <span className={`badge ${deliveryInfo.tone}`}>{deliveryInfo.label}</span>
+                  </div>
+                  <p className="muted small" style={{ margin: 0 }}>{deliveryInfo.description}</p>
+                </div>
+                {deliveryInfo.canResendEmail && (
+                  <button
+                    className="button button-secondary button-sm"
+                    type="button"
+                    onClick={handleResendAccessEmail}
+                    disabled={resendingAccess}
+                    style={{ alignSelf: "flex-start" }}
+                  >
+                    {resendingAccess ? <LoaderCircle className="commerce-spin" size={14} /> : <>Kirim email <RefreshCw size={14} /></>}
+                  </button>
+                )}
+              </div>
+              {resendAccessNotice && <p className="notice success" role="status" style={{ marginTop: 12 }}>{resendAccessNotice}</p>}
+              {resendAccessError && <p className="notice" role="alert" style={{ marginTop: 12, color: "var(--danger)" }}>{resendAccessError}</p>}
+            </section>
+          )}
           {access && access.items.length > 0 && (
             <section className="card order-access" style={{ padding: 27 }}>
               <h2 className="h3"><KeyRound size={17} aria-hidden="true" /> Akses akun &amp; OTP</h2>
+
               <p className="muted small" style={{ marginTop: 8 }}>
                 Kode akses otomatis dikirim bersama email akun dan berlaku selama 5 menit. Ikuti alur
                 login platform dengan email dan password akun. Buka halaman Ambil OTP hanya jika platform
