@@ -15,6 +15,7 @@ vi.mock("@/lib/api", async (importOriginal) => {
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
 
 import { ProductSearchBar } from "./product-search-bar";
+import type { ApiProduct } from "@/lib/api";
 
 function liveProduct() {
   return {
@@ -77,5 +78,50 @@ describe("katalog live", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent(/Produk belum dapat dimuat/);
     // Produk dari data contoh tidak boleh muncul sebagai fallback diam-diam.
     expect(screen.queryByText("Apple One")).not.toBeInTheDocument();
+  });
+
+  it("mengurutkan produk aktif di depan dan coming_soon di belakang", async () => {
+    const activeProduct: ApiProduct = {
+      id: "prd-active",
+      name: "Produk Aktif",
+      slug: "produk-aktif",
+      description: "Desc",
+      category: { id: "cat-1", name: "Streaming", slug: "streaming" },
+      coming_soon: false,
+      active: true,
+      prices: [
+        { id: "price-1", amount: 100_000, active: true, available_slots: 5, duration: { name: "1 Bulan", days: 30 } },
+      ],
+    };
+    const comingSoonProduct: ApiProduct = {
+      ...activeProduct,
+      id: "prd-coming-soon",
+      name: "Produk Coming Soon",
+      slug: "produk-coming-soon",
+      coming_soon: true,
+    };
+    listProductsMock.mockResolvedValue({
+      products: [comingSoonProduct, activeProduct], // API returns coming_soon first
+      page: 1,
+      per_page: 100,
+      total: 2,
+    });
+
+    render(<ProductSearchBar />);
+
+    // Wait for products to render using waitFor with queryAllByText
+    await waitFor(() => {
+      const activeElements = screen.queryAllByText("Produk Aktif");
+      const comingSoonElements = screen.queryAllByText("Produk Coming Soon");
+      expect(activeElements.length).toBeGreaterThan(0);
+      expect(comingSoonElements.length).toBeGreaterThan(0);
+    });
+    // Produk aktif harus muncul sebelum coming_soon
+    const bodyText = document.body.textContent ?? "";
+    const activeIndex = bodyText.indexOf("Produk Aktif");
+    const comingSoonIndex = bodyText.indexOf("Produk Coming Soon");
+    expect(activeIndex).not.toBe(-1);
+    expect(comingSoonIndex).not.toBe(-1);
+    expect(activeIndex).toBeLessThan(comingSoonIndex);
   });
 });
