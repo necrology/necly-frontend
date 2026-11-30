@@ -462,4 +462,114 @@ describe("Halaman Manajemen akun (NEC-98)", () => {
     expect(screen.getByText("Akun utama")).toBeInTheDocument();
     expect(deleteAccountMock).toHaveBeenCalledWith("acc-1");
   });
+
+  it("menampilkan akun baru di tabel setelah dibuat tanpa reload manual", async () => {
+    let callCount = 0;
+    listAccountsMock.mockImplementation(() => {
+      callCount += 1;
+      if (callCount === 1) {
+        return Promise.resolve({ accounts: [ACCOUNT, LEGACY_ACCOUNT], page: 1, per_page: 100, total: 2 });
+      }
+      const newAccount = {
+        ...ACCOUNT,
+        id: "acc-new",
+        label: "Akun baru",
+        account_email: "akun-baru@necly.id",
+        sharing_limit: 3,
+        total_slots: 0,
+        available_slots: 0,
+        used_slots: 0,
+        remaining_slots: 3,
+        sellable_slots: 0,
+        creatable_slots: 3,
+        can_create_slots: true,
+        has_slots: false,
+        assigned_users: 0,
+      };
+      return Promise.resolve({ accounts: [newAccount, ACCOUNT, LEGACY_ACCOUNT], page: 1, per_page: 100, total: 3 });
+    });
+
+    render(<AccountsPage />);
+    await screen.findByText("Akun utama");
+    expect(screen.queryByText("Akun baru")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Tambah akun" }));
+    fireEvent.change(screen.getByLabelText("Label akun"), { target: { value: "Akun baru" } });
+    fireEvent.change(screen.getByLabelText("Email akun"), { target: { value: "akun-baru@necly.id" } });
+    fireEvent.change(screen.getByLabelText("Kata sandi akun"), { target: { value: "kata-sandi" } });
+    fireEvent.change(screen.getByLabelText("Limit sharing"), { target: { value: "3" } });
+    fireEvent.click(screen.getByRole("button", { name: "Simpan akun" }));
+
+    await waitFor(() => expect(createAccountMock).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(listAccountsMock).toHaveBeenCalledTimes(2));
+
+    // Verifikasi: akun baru muncul di tabel tanpa reload manual
+    await screen.findByText("Akun baru");
+    expect(screen.getByText("Akun baru")).toBeInTheDocument();
+    expect(screen.getByText("Akun utama")).toBeInTheDocument();
+  });
+
+  it("memperbarui tabel setelah mengedit akun tanpa reload manual", async () => {
+    let callCount = 0;
+    listAccountsMock.mockImplementation(() => {
+      callCount += 1;
+      if (callCount === 1) {
+        return Promise.resolve({ accounts: [ACCOUNT, LEGACY_ACCOUNT], page: 1, per_page: 100, total: 2 });
+      }
+      const updatedAccount = { ...ACCOUNT, label: "Akun keluarga", sharing_limit: 3 };
+      return Promise.resolve({ accounts: [updatedAccount, LEGACY_ACCOUNT], page: 1, per_page: 100, total: 2 });
+    });
+
+    render(<AccountsPage />);
+    await screen.findByText("Akun utama");
+
+    fireEvent.click(screen.getByRole("button", { name: "Edit akun Akun utama" }));
+    fireEvent.change(screen.getByLabelText("Label akun"), { target: { value: "Akun keluarga" } });
+    fireEvent.change(screen.getByLabelText("Limit sharing"), { target: { value: "3" } });
+    fireEvent.click(screen.getByRole("button", { name: "Simpan perubahan" }));
+
+    await waitFor(() =>
+      expect(updateAccountMock).toHaveBeenCalledWith("acc-1", {
+        label: "Akun keluarga",
+        sharing_limit: 3,
+      }),
+    );
+    await waitFor(() => expect(listAccountsMock).toHaveBeenCalledTimes(2));
+
+    // Verifikasi: tabel terupdate dengan label baru
+    await screen.findByText("Akun keluarga");
+    expect(screen.getByText("Akun keluarga")).toBeInTheDocument();
+  });
+
+  it("memperbarui kapasitas siap jual di tabel setelah tambah kuota tanpa reload manual", async () => {
+    let callCount = 0;
+    listAccountsMock.mockImplementation(() => {
+      callCount += 1;
+      if (callCount === 1) {
+        return Promise.resolve({ accounts: [ACCOUNT, LEGACY_ACCOUNT], page: 1, per_page: 100, total: 2 });
+      }
+      const updatedAccount = { ...ACCOUNT, total_slots: 4, available_slots: 3, sellable_slots: 3, remaining_slots: 1 };
+      return Promise.resolve({ accounts: [updatedAccount, LEGACY_ACCOUNT], page: 1, per_page: 100, total: 2 });
+    });
+
+    render(<AccountsPage />);
+    await screen.findByText("Akun utama");
+    const row = screen.getByText("Akun utama").closest("tr");
+    // Awal format: "1/5 · 2 siap jual · 2 kuota belum dibuat"
+    expect(row?.textContent).toContain("2 siap jual");
+
+    // Buka detail akun lalu tambah slot
+    fireEvent.click(screen.getByRole("button", { name: "Lihat detail akun Akun utama" }));
+    await screen.findByRole("button", { name: "Tambah slot akun ke Akun utama" });
+    fireEvent.click(screen.getByRole("button", { name: "Tambah slot akun ke Akun utama" }));
+    fireEvent.change(screen.getByLabelText("Jumlah slot"), { target: { value: "1" } });
+    fireEvent.click(screen.getByRole("button", { name: "Simpan slot" }));
+
+    await waitFor(() => expect(createSlotsMock).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(listAccountsMock).toHaveBeenCalledTimes(2));
+
+    // Verifikasi: tabel terupdate dengan kapasitas baru
+    const updatedRow = screen.getByText("Akun utama").closest("tr");
+    expect(updatedRow?.textContent).toContain("3 siap jual");
+  });
 });

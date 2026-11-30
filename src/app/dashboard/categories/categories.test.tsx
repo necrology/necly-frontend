@@ -157,4 +157,89 @@ describe("master kategori (NEC-131)", () => {
     expect(await screen.findByText("Tidak dapat memuat kategori")).toBeInTheDocument();
     expect(screen.getByText("Gagal mengambil daftar kategori")).toBeInTheDocument();
   });
+
+  it("menampilkan kategori baru di tabel setelah dibuat tanpa reload manual", async () => {
+    let callCount = 0;
+    listCategoriesMock.mockImplementation(() => {
+      callCount += 1;
+      if (callCount === 1) {
+        return Promise.resolve({ categories: CATEGORIES, page: 1, per_page: 100, total: 2 });
+      }
+      const newCategory = { id: "cat-new", name: "Kategori Baru", slug: "kategori-baru", description: "Baru", active: true };
+      return Promise.resolve({ categories: [newCategory, ...CATEGORIES], page: 1, per_page: 100, total: 3 });
+    });
+
+    render(<CategoriesPage />);
+    await screen.findByText("Streaming Video");
+    expect(screen.queryByText("Kategori Baru")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Tambah kategori" }));
+    const dialog = screen.getByRole("dialog");
+    fireEvent.change(within(dialog).getByLabelText("Nama kategori"), { target: { value: "Kategori Baru" } });
+    fireEvent.change(within(dialog).getByLabelText("Deskripsi"), { target: { value: "Baru" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Simpan kategori" }));
+
+    await waitFor(() => expect(createCategoryMock).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(listCategoriesMock).toHaveBeenCalledTimes(2));
+
+    // Verifikasi: kategori baru muncul di tabel tanpa reload manual
+    await screen.findByText("Kategori Baru");
+    expect(screen.getByText("Kategori Baru")).toBeInTheDocument();
+    expect(screen.getByText("Streaming Video")).toBeInTheDocument();
+  });
+
+  it("memperbarui tabel setelah mengedit kategori tanpa reload manual", async () => {
+    let callCount = 0;
+    listCategoriesMock.mockImplementation(() => {
+      callCount += 1;
+      if (callCount === 1) {
+        return Promise.resolve({ categories: CATEGORIES, page: 1, per_page: 100, total: 2 });
+      }
+      const updatedCategory = { ...CATEGORIES[0], name: "Streaming Video 4K", description: "Film kualitas 4K" };
+      return Promise.resolve({ categories: [updatedCategory, CATEGORIES[1]], page: 1, per_page: 100, total: 2 });
+    });
+
+    render(<CategoriesPage />);
+    await screen.findByText("Streaming Video");
+
+    fireEvent.click(screen.getByRole("button", { name: "Edit Streaming Video" }));
+    const dialog = screen.getByRole("dialog");
+    fireEvent.change(within(dialog).getByLabelText("Nama kategori"), { target: { value: "Streaming Video 4K" } });
+    fireEvent.change(within(dialog).getByLabelText("Deskripsi"), { target: { value: "Film kualitas 4K" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Simpan kategori" }));
+
+    await waitFor(() => expect(updateCategoryMock).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(listCategoriesMock).toHaveBeenCalledTimes(2));
+
+    // Verifikasi: tabel terupdate dengan nama baru
+    await screen.findByText("Streaming Video 4K");
+    expect(screen.getByText("Streaming Video 4K")).toBeInTheDocument();
+    expect(screen.queryByText("Streaming Video")).not.toBeInTheDocument();
+  });
+
+  it("menghapus kategori dari tabel setelah konfirmasi tanpa reload manual", async () => {
+    let callCount = 0;
+    listCategoriesMock.mockImplementation(() => {
+      callCount += 1;
+      if (callCount === 1) {
+        return Promise.resolve({ categories: CATEGORIES, page: 1, per_page: 100, total: 2 });
+      }
+      return Promise.resolve({ categories: [CATEGORIES[1]], page: 1, per_page: 100, total: 1 });
+    });
+
+    render(<CategoriesPage />);
+    await screen.findByText("Streaming Video");
+    expect(screen.getByText("Streaming Video")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Hapus Streaming Video" }));
+    fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Hapus kategori" }));
+
+    await waitFor(() => expect(deleteCategoryMock).toHaveBeenCalledWith("cat-video"));
+    await waitFor(() => expect(listCategoriesMock).toHaveBeenCalledTimes(2));
+
+    // Verifikasi: kategori terhapus dari tabel tanpa reload manual
+    await screen.findByText("Streaming Musik");
+    expect(screen.queryByText("Streaming Video")).not.toBeInTheDocument();
+    expect(screen.getByText("Streaming Musik")).toBeInTheDocument();
+  });
 });
