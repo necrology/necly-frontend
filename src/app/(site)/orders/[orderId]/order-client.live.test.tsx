@@ -199,7 +199,7 @@ describe("halaman pelacakan pesanan (live)", () => {
 
     await waitFor(() => expect(issueCodeMock).toHaveBeenCalledWith(ORDER_ID, "0192f0b2-0000-0000-0000-000000000001"));
     expect(screen.getByRole("button", { name: /Buat ulang dalam/ })).toBeDisabled();
-    expect(screen.getByRole("status")).toHaveTextContent("Kode akses berlaku 5 menit");
+    expect(screen.getByText("Kode akses berlaku 5 menit. Gunakan kode dari email pengiriman sebelum meminta kirim ulang.")).toBeInTheDocument();
   });
 
   it("mengikuti kontrak 429 backend untuk enforcement cooldown", async () => {
