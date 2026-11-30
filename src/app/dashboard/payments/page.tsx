@@ -3,6 +3,7 @@
 import { Download, Search } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { MetricCard } from "@/components/metric-card";
+import { DashboardTableSkeleton } from "@/components/dashboard-skeleton";
 import { PageHeader } from "@/components/page-header";
 import { SearchableSelect } from "@/components/searchable-select";
 import { StatusBadge } from "@/components/status-badge";
@@ -145,6 +146,19 @@ export default function PaymentsPage() {
     );
   };
 
+  if (loading && !DEMO_MODE && !error) {
+    return (
+      <DashboardTableSkeleton
+        columns={7}
+        hasMetricCards
+        toolbarFilters={1}
+        headerActionCount={1}
+        showDemoBanner
+        label="Memuat pembayaran…"
+      />
+    );
+  }
+
   if (error && !DEMO_MODE) {
     return (
       <div className="dashboard-page" style={{ display: "grid", placeItems: "center", minHeight: "50vh" }}>
@@ -222,7 +236,6 @@ export default function PaymentsPage() {
             {loadedOrders} dari {totalOrders} pesanan dimuat
           </span>
         )}
-        {loading && <span className="skeleton" style={{ width: 60, height: 16 }} />}
       </div>
       <section className="card table-panel">
         <div className="table-scroll">

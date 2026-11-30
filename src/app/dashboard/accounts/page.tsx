@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { MetricCard } from "@/components/metric-card";
+import { DashboardTableSkeleton } from "@/components/dashboard-skeleton";
 import { Modal } from "@/components/modal";
 import { PageHeader } from "@/components/page-header";
 import { SearchableSelect } from "@/components/searchable-select";
@@ -1007,6 +1008,10 @@ export default function AccountsPage() {
     }
   };
 
+  if (loading && !DEMO_MODE && !loadError) {
+    return <DashboardTableSkeleton columns={8} hasMetricCards metricCardCount={4} toolbarFilters={2} headerActionCount={2} label="Memuat akun inventaris…" />;
+  }
+
   if (loadError && !DEMO_MODE) {
     return (
       <div className="dashboard-page" style={{ display: "grid", placeItems: "center", minHeight: "50vh" }}>
@@ -1563,7 +1568,6 @@ export default function AccountsPage() {
             ...productOptions.map((product) => ({ value: product.id, label: product.name })),
           ]}
         />
-        {loading && <span className="skeleton" style={{ width: 60, height: 16 }} />}
       </div>
       <p className="muted" style={{ margin: 0, fontSize: 10 }}>
         Status OTP Gmail: <strong>Siap</strong> berarti OTP dibaca langsung dari mailbox akun;{" "}
@@ -1586,11 +1590,7 @@ export default function AccountsPage() {
               </tr>
             </thead>
             <tbody>
-              {loading ? (
-                <tr>
-                  <td colSpan={8} className="muted" style={{ textAlign: "center" }}>Memuat akun…</td>
-                </tr>
-              ) : visibleAccounts.length === 0 ? (
+              {visibleAccounts.length === 0 ? (
                 <tr>
                   <td colSpan={8} className="muted" style={{ textAlign: "center" }}>
                     {accounts.length === 0

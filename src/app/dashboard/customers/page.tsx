@@ -4,6 +4,7 @@ import { Loader2, Search, UserCog } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { MetricCard } from "@/components/metric-card";
 import { Modal } from "@/components/modal";
+import { DashboardTableSkeleton } from "@/components/dashboard-skeleton";
 import { PageHeader } from "@/components/page-header";
 import { SearchableSelect } from "@/components/searchable-select";
 import { StatusBadge } from "@/components/status-badge";
@@ -297,6 +298,18 @@ export default function CustomersPage() {
     void submitChanges(selectedRow);
   };
 
+  if (loading && !DEMO_MODE && !error) {
+    return (
+      <DashboardTableSkeleton
+        columns={8}
+        hasMetricCards
+        toolbarFilters={2}
+        headerActionCount={0}
+        label="Memuat pelanggan…"
+      />
+    );
+  }
+
   if (error && !DEMO_MODE) {
     return (
       <div className="dashboard-page" style={{ display: "grid", placeItems: "center", minHeight: "50vh" }}>
@@ -440,7 +453,6 @@ export default function CustomersPage() {
           ]}
         />
         <span className="muted" style={{ fontSize: 9 }}>{rows.length} pengguna</span>
-        {loading && <span className="skeleton" style={{ width: 60, height: 16 }} />}
       </div>
       <section className="card table-panel">
         <div className="table-scroll">

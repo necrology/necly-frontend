@@ -86,4 +86,36 @@ describe("daftar pesanan admin — seluruh status backend", () => {
     expect(optionLabels).not.toContain("Aktif");
     expect(listOrdersMock).toHaveBeenCalledWith({ page: 1, per_page: 50 });
   });
+
+  it("menampilkan skeleton selama memuat, bukan state kosong", async () => {
+    let resolveOrders: ((value: unknown) => void) | undefined;
+    listOrdersMock.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolveOrders = resolve;
+        }),
+    );
+
+    render(<OrdersAdminPage />);
+
+    const status = await screen.findByRole("status");
+    expect(status).toHaveTextContent("Memuat pesanan…");
+    expect(status).toHaveAttribute("aria-busy", "true");
+    // State kosong tidak boleh muncul sebelum pemuatan selesai.
+    expect(screen.queryByText("Belum ada pesanan.")).not.toBeInTheDocument();
+
+    resolveOrders?.({ orders: [], page: 1, per_page: 50, total: 0 });
+
+    await waitFor(() => expect(screen.getByText("Belum ada pesanan.")).toBeInTheDocument());
+    expect(screen.queryByRole("status", { name: /memuat/i })).not.toBeInTheDocument();
+  });
+
+  it("menampilkan state kosong hanya setelah data selesai dimuat", async () => {
+    listOrdersMock.mockResolvedValue({ orders: [], page: 1, per_page: 50, total: 0 });
+
+    render(<OrdersAdminPage />);
+
+    await waitFor(() => expect(screen.getByText("Belum ada pesanan.")).toBeInTheDocument());
+    expect(listOrdersMock).toHaveBeenCalledTimes(1);
+  });
 });

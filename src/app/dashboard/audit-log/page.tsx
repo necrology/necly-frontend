@@ -4,6 +4,7 @@ import { Download, Search, ShieldCheck } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { PageHeader } from "@/components/page-header";
 import { SearchableSelect } from "@/components/searchable-select";
+import { DashboardTableSkeleton } from "@/components/dashboard-skeleton";
 import { auditRecords } from "@/data/seed";
 import { adminApi, bootstrapAuth, DEMO_MODE } from "@/lib/api";
 import { downloadCsv } from "@/lib/csv";
@@ -99,6 +100,10 @@ export default function AuditLogPage() {
     );
   }
 
+  if (loading && !DEMO_MODE && !error) {
+    return <DashboardTableSkeleton columns={6} hasMetricCards={false} showDemoBanner toolbarFilters={1} headerActionCount={2} label="Memuat audit log…" />;
+  }
+
   return (
     <div className="dashboard-page">
       <PageHeader
@@ -117,7 +122,6 @@ export default function AuditLogPage() {
           onChange={setActor}
         />
         <span className="muted" style={{ fontSize: 9 }}>{rows.length} peristiwa</span>
-        {loading && <span className="skeleton" style={{ width: 60, height: 16 }} />}
       </div>
       <section className="card table-panel">
         <div className="table-scroll">

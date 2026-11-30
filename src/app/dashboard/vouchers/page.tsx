@@ -4,6 +4,7 @@ import { Loader2, Plus, Search, TicketCheck } from "lucide-react";
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { MetricCard } from "@/components/metric-card";
 import { Modal } from "@/components/modal";
+import { DashboardTableSkeleton } from "@/components/dashboard-skeleton";
 import { PageHeader } from "@/components/page-header";
 import { SearchableSelect } from "@/components/searchable-select";
 import { formatIDR } from "@/lib/money";
@@ -189,6 +190,18 @@ export default function VouchersPage() {
     }
   };
 
+  if (loading && !DEMO_MODE && !error) {
+    return (
+      <DashboardTableSkeleton
+        columns={7}
+        hasMetricCards
+        toolbarFilters={0}
+        headerActionCount={1}
+        label="Memuat voucher…"
+      />
+    );
+  }
+
   if (error && !DEMO_MODE) {
     return (
       <div className="dashboard-page" style={{ display: "grid", placeItems: "center", minHeight: "50vh" }}>
@@ -293,7 +306,6 @@ export default function VouchersPage() {
           <Search size={14} />
           <input className="input" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Cari kode voucher…" />
         </div>
-        {loading && <span className="skeleton" style={{ width: 60, height: 16 }} />}
       </div>
       <section className="card table-panel">
         <div className="table-scroll">
