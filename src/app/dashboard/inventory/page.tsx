@@ -14,6 +14,7 @@ import {
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { MetricCard } from "@/components/metric-card";
 import { Modal } from "@/components/modal";
+import { DashboardTableSkeleton } from "@/components/dashboard-skeleton";
 import { PageHeader } from "@/components/page-header";
 import { SearchableSelect } from "@/components/searchable-select";
 import { StatusBadge } from "@/components/status-badge";
@@ -951,6 +952,18 @@ export default function InventoryPage() {
     await loadAssignments(accountId);
   };
 
+  if (loading && !DEMO_MODE && !loadError) {
+    return (
+      <DashboardTableSkeleton
+        columns={9}
+        hasMetricCards
+        toolbarFilters={0}
+        headerActionCount={2}
+        label="Memuat inventaris akun…"
+      />
+    );
+  }
+
   if (loadError && !DEMO_MODE) {
     return (
       <div className="dashboard-page" style={{ display: "grid", placeItems: "center", minHeight: "50vh" }}>
@@ -1322,7 +1335,6 @@ export default function InventoryPage() {
             <Loader2 size={11} className="commerce-spin" aria-hidden="true" /> Mencari di semua akun…
           </span>
         )}
-        {loading && <span className="skeleton" style={{ width: 60, height: 16 }} />}
       </div>
 
       <div className="toolbar" style={{ justifyContent: "space-between" }}>
@@ -1359,11 +1371,7 @@ export default function InventoryPage() {
               </tr>
             </thead>
             <tbody>
-              {loading ? (
-                <tr>
-                  <td colSpan={9} className="muted" style={{ textAlign: "center" }}>Memuat akun inventaris…</td>
-                </tr>
-              ) : visibleAccounts.length === 0 ? (
+              {visibleAccounts.length === 0 ? (
                 <tr>
                   <td colSpan={9} className="muted" style={{ textAlign: "center" }}>
                     {accounts.length === 0

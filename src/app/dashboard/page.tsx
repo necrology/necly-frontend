@@ -11,6 +11,7 @@ import {
   TopProductsBreakdown,
 } from "@/components/dashboard-charts";
 import { MetricCard } from "@/components/metric-card";
+import { DashboardActivityListSkeleton, DashboardTableBodySkeleton } from "@/components/dashboard-skeleton";
 import { PageHeader } from "@/components/page-header";
 import { StatusBadge } from "@/components/status-badge";
 import { formatIDR } from "@/lib/money";
@@ -527,6 +528,9 @@ export default function DashboardPage() {
           </div>
           <div className="activity-list">
             {recentError && <p className="muted small" role="alert" style={{ margin: 0 }}>{recentError}</p>}
+            {!recentError && loading && displayOrders.length === 0 && (
+              <DashboardActivityListSkeleton rows={4} label="Memuat aktivitas terbaru…" />
+            )}
             {!recentError && displayOrders.length === 0 && !loading && (
               <p className="muted small" style={{ margin: 0 }}>Belum ada pesanan.</p>
             )}
@@ -588,6 +592,8 @@ export default function DashboardPage() {
                 <tr>
                   <td colSpan={6} className="muted" style={{ textAlign: "center" }} role="alert">{recentError}</td>
                 </tr>
+              ) : loading && displayOrders.length === 0 ? (
+                <DashboardTableBodySkeleton rows={5} columns={6} label="Memuat pesanan terbaru…" />
               ) : displayOrders.length === 0 && !loading ? (
                 <tr>
                   <td colSpan={6} className="muted" style={{ textAlign: "center" }}>Belum ada pesanan.</td>

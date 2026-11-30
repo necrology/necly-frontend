@@ -508,7 +508,7 @@ export default function DashboardProductsPage() {
   };
 
   if (loading && !DEMO_MODE && !error) {
-    return <DashboardTableSkeleton rows={6} columns={9} hasMetricCards={false} showToolbar={true} />;
+    return <DashboardTableSkeleton columns={9} hasMetricCards={false} toolbarFilters={2} headerActionCount={2} label="Memuat produk…" />;
   }
 
   if (error && !DEMO_MODE) {

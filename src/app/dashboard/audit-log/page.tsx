@@ -101,7 +101,7 @@ export default function AuditLogPage() {
   }
 
   if (loading && !DEMO_MODE && !error) {
-    return <DashboardTableSkeleton rows={6} columns={6} hasMetricCards={false} showToolbar={true} />;
+    return <DashboardTableSkeleton columns={6} hasMetricCards={false} showDemoBanner toolbarFilters={1} headerActionCount={2} label="Memuat audit log…" />;
   }
 
   return (

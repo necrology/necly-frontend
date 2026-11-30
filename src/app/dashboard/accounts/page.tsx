@@ -1009,7 +1009,7 @@ export default function AccountsPage() {
   };
 
   if (loading && !DEMO_MODE && !loadError) {
-    return <DashboardTableSkeleton rows={6} columns={8} hasMetricCards metricCardCount={4} />;
+    return <DashboardTableSkeleton columns={8} hasMetricCards metricCardCount={4} toolbarFilters={2} headerActionCount={2} label="Memuat akun inventaris…" />;
   }
 
   if (loadError && !DEMO_MODE) {

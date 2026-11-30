@@ -227,7 +227,7 @@ export default function DashboardCategoriesPage() {
   };
 
   if (loading && !DEMO_MODE && !error) {
-    return <DashboardTableSkeleton rows={6} columns={5} hasMetricCards={false} showToolbar={true} />;
+    return <DashboardTableSkeleton columns={5} hasMetricCards={false} toolbarFilters={0} headerActionCount={2} label="Memuat kategori…" />;
   }
 
   if (error && !DEMO_MODE) {

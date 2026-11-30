@@ -2,6 +2,7 @@
 
 import { Download, Search } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { DashboardTableSkeleton } from "@/components/dashboard-skeleton";
 import { PageHeader } from "@/components/page-header";
 import { SearchableSelect } from "@/components/searchable-select";
 import { initialNotifications as seedNotifications, type NotificationItem } from "@/data/seed";
@@ -125,6 +126,18 @@ export default function NotificationsPage() {
     );
   };
 
+  if (loading && !DEMO_MODE && !error) {
+    return (
+      <DashboardTableSkeleton
+        columns={5}
+        toolbarFilters={1}
+        headerActionCount={1}
+        showNotice
+        label="Memuat notifikasi…"
+      />
+    );
+  }
+
   if (error && !DEMO_MODE) {
     return (
       <div className="dashboard-page" style={{ display: "grid", placeItems: "center", minHeight: "50vh" }}>
@@ -181,7 +194,6 @@ export default function NotificationsPage() {
             {loaded} dari {total} aktivitas dimuat
           </span>
         )}
-        {loading && <span className="skeleton" style={{ width: 60, height: 16 }} />}
       </div>
       <section className="card table-panel">
         <div className="table-scroll">
