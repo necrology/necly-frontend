@@ -71,6 +71,35 @@ describe("CommerceProductCard Coming Soon", () => {
     expect(pushMock).not.toHaveBeenCalled();
   });
 
+  it("menampilkan informasi daftar tunggu pada kartu katalog ketika kuota habis (baris 134)", () => {
+    render(<CommerceProductCard product={{
+      ...product,
+      stock: 0,
+      priceOptions: product.priceOptions.map((option) => ({ ...option, stock: 0 })),
+    }} />);
+
+    expect(screen.getByText("Stok habis, saat ini masuk daftar tunggu")).toBeInTheDocument();
+    expect(screen.queryByText("Stok Terbatas")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Pesan" })).toBeDisabled();
+  });
+
+  it("menampilkan informasi daftar tunggu pada kartu ringkas (preview) ketika kuota habis (baris 134)", () => {
+    render(<CommerceProductCard compact product={{
+      ...product,
+      stock: 0,
+      priceOptions: product.priceOptions.map((option) => ({ ...option, stock: 0 })),
+    }} />);
+
+    expect(screen.getByText("Stok habis, saat ini masuk daftar tunggu")).toBeInTheDocument();
+    expect(screen.queryByText("Stok Terbatas")).not.toBeInTheDocument();
+  });
+
+  it("tidak menampilkan informasi daftar tunggu selama stok masih tersedia (baris 134)", () => {
+    render(<CommerceProductCard product={{ ...product, stock: 4, priceOptions: product.priceOptions.map((option) => ({ ...option, stock: 4 })) }} />);
+
+    expect(screen.queryByText(/masuk daftar tunggu/)).not.toBeInTheDocument();
+  });
+
   it("ikon keranjang tetap menambahkan ke keranjang dan memunculkan toast", () => {
     render(<CommerceProductCard product={product} />);
 
