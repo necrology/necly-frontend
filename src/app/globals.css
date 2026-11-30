@@ -432,7 +432,7 @@ body:has(.auth-form-login) { overflow: hidden; }
 .collapsed .dashboard-sidebar .nav-copy, .collapsed .dashboard-sidebar .dashboard-nav-label, .collapsed .dashboard-sidebar .brand-copy { display: none; }
 .collapsed .dashboard-nav-link { justify-content: center; padding: 0; }
 .dashboard-mobile-overlay { display: none; }
-.dashboard-main { min-width: 0; }
+.dashboard-main { min-width: 0; overflow-x: hidden; }
 .dashboard-topbar { position: sticky; top: 0; z-index: 40; height: 70px; display: flex; align-items: center; gap: 12px; border-bottom: 1px solid var(--line); padding: 0 24px; background: rgb(255 255 255 / .94); backdrop-filter: blur(12px); }
 .sidebar-toggle { flex: 0 0 auto; }
 .topbar-search-wrap { position: relative; width: min(430px, 44vw); min-width: 0; margin-left: 2px; }
