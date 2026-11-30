@@ -10,3 +10,7 @@ coverage
 # Playwright
 playwright-report/
 test-results/
+
+# Build artifacts
+*.tsbuildinfo
+

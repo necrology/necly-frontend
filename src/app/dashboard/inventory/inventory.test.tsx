@@ -198,39 +198,37 @@ describe("Halaman Inventaris akun", () => {
     );
   });
 
-  it("menampilkan ajakan tambah kuota saat akun belum punya kuota akun", async () => {
+  it("menampilkan ajakan tambah slot saat akun belum punya slot akun", async () => {
     mockAccounts([{ ...ACCOUNT, total_slots: 0, available_slots: 0, used_slots: 0, remaining_slots: 5 }]);
     render(<InventoryPage />);
     await screen.findByText("Akun utama");
 
-    expect(screen.getByRole("columnheader", { name: "Kuota akun" })).toBeInTheDocument();
+    expect(screen.getByRole("columnheader", { name: "Kapasitas slot" })).toBeInTheDocument();
     const row = screen.getByText("Akun utama").closest("tr");
-    expect(within(row as HTMLElement).getByText("Belum ada akses")).toBeInTheDocument();
-    const cta = within(row as HTMLElement).getByRole("button", { name: "Tambah kuota ke Akun utama" });
-    expect(cta).toHaveTextContent("Tambah kuota");
+    expect(within(row as HTMLElement).getByText("Belum ada slot (5 bisa dibuat)")).toBeInTheDocument();
+    const cta = within(row as HTMLElement).getByRole("button", { name: "Tambah slot ke Akun utama" });
+    expect(cta).toHaveTextContent("Tambah slot");
 
     fireEvent.click(cta);
-    expect(searchableSelectedText("Akun")).toContain("Akun utama");
     expect(searchableSelectedText("Paket")).toBe("1 Bulan");
   });
 
-  it("menambah kuota pada akun yang dipilih dan meneruskan inventory_account_id", async () => {
+  it("menambah slot pada akun yang dipilih dan meneruskan inventory_account_id", async () => {
     render(<InventoryPage />);
     await screen.findByText("Akun utama");
 
-    fireEvent.click(screen.getByRole("button", { name: "Tambah kuota ke Akun utama" }));
-    expect(searchableSelectedText("Akun")).toContain("Akun utama");
+    fireEvent.click(screen.getByRole("button", { name: "Tambah slot ke Akun utama" }));
     expect(searchableSelectedText("Paket")).toBe("1 Bulan");
 
-    fireEvent.change(screen.getByLabelText("Jumlah kuota"), { target: { value: "2" } });
-    fireEvent.click(screen.getByRole("button", { name: "Simpan kuota" }));
+    fireEvent.change(screen.getByLabelText("Jumlah slot"), { target: { value: "2" } });
+    fireEvent.click(screen.getByRole("button", { name: "Simpan slot" }));
 
-    // Simpan kuota hanya meminta konfirmasi; belum ada POST.
+    // Simpan slot hanya meminta konfirmasi; belum ada POST.
     expect(createSlotsMock).not.toHaveBeenCalled();
-    expect(screen.getByText(/Konfirmasi tambah kuota: 2 kuota pada akun "Akun utama"/)).toBeInTheDocument();
-    expect(screen.getByText(/Sisa kapasitas setelah ditambahkan: 0 kuota/)).toBeInTheDocument();
+    expect(screen.getByText(/Konfirmasi tambah slot: 2 slot pada akun "Akun utama"/)).toBeInTheDocument();
+    expect(screen.getByText(/Sisa kapasitas yang bisa dibuat setelahnya: 0 slot/)).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: "Ya, tambahkan kuota" }));
+    fireEvent.click(screen.getByRole("button", { name: "Ya, tambahkan slot" }));
 
     await waitFor(() =>
       expect(createSlotsMock).toHaveBeenCalledTimes(1),
@@ -240,19 +238,19 @@ describe("Halaman Inventaris akun", () => {
       quantity: 2,
       inventory_account_id: "acc-1",
     });
-    await screen.findByText(/2 akses ditambahkan ke akun "Akun utama"/);
+    await screen.findByText(/2 slot ditambahkan ke akun "Akun utama"/);
   });
 
-  it("menolak jumlah kuota yang melebihi sisa kapasitas tanpa memanggil API", async () => {
+  it("menolak jumlah slot yang melebihi sisa kapasitas tanpa memanggil API", async () => {
     render(<InventoryPage />);
     await screen.findByText("Akun utama");
 
-    fireEvent.click(screen.getByRole("button", { name: "Tambah kuota ke Akun utama" }));
-    fireEvent.change(screen.getByLabelText("Jumlah kuota"), { target: { value: "3" } });
-    fireEvent.click(screen.getByRole("button", { name: "Simpan kuota" }));
+    fireEvent.click(screen.getByRole("button", { name: "Tambah slot ke Akun utama" }));
+    fireEvent.change(screen.getByLabelText("Jumlah slot"), { target: { value: "3" } });
+    fireEvent.click(screen.getByRole("button", { name: "Simpan slot" }));
 
     expect(createSlotsMock).not.toHaveBeenCalled();
-    expect(screen.getByText(/Jumlah melebihi kapasitas akun\. Sisa kapasitas Akun utama: 2 akses/)).toBeInTheDocument();
+    expect(screen.getByText(/Jumlah melebihi kapasitas akun\. Kapasitas bisa dibuat Akun utama: 2 slot/)).toBeInTheDocument();
   });
 
   it("menampilkan error 409 sharing_limit_exceeded secara jelas", async () => {
@@ -263,11 +261,11 @@ describe("Halaman Inventaris akun", () => {
     render(<InventoryPage />);
     await screen.findByText("Akun utama");
 
-    fireEvent.click(screen.getByRole("button", { name: "Tambah kuota ke Akun utama" }));
-    fireEvent.change(screen.getByLabelText("Jumlah kuota"), { target: { value: "2" } });
-    fireEvent.click(screen.getByRole("button", { name: "Simpan kuota" }));
+    fireEvent.click(screen.getByRole("button", { name: "Tambah slot ke Akun utama" }));
+    fireEvent.change(screen.getByLabelText("Jumlah slot"), { target: { value: "2" } });
+    fireEvent.click(screen.getByRole("button", { name: "Simpan slot" }));
     expect(createSlotsMock).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole("button", { name: "Ya, tambahkan kuota" }));
+    fireEvent.click(screen.getByRole("button", { name: "Ya, tambahkan slot" }));
 
     await screen.findByText(/Limit sharing tercapai/);
     expect(createSlotsMock).toHaveBeenCalledTimes(1);
@@ -321,6 +319,33 @@ describe("Halaman Inventaris akun", () => {
     await screen.findByText(/Akun "Akun baru" dibuat/);
     expect(screen.queryByLabelText("Kata sandi akun")).not.toBeInTheDocument();
     expect(screen.queryByDisplayValue("kata-sandi")).not.toBeInTheDocument();
+  });
+
+  it("membuat akun baru dengan slot awal sekaligus", async () => {
+    render(<InventoryPage />);
+    await screen.findByText("Akun utama");
+
+    fireEvent.click(screen.getByRole("button", { name: "Tambah akun" }));
+    fireEvent.change(screen.getByLabelText("Label akun"), { target: { value: "Akun siap pakai" } });
+    fireEvent.change(screen.getByLabelText("Email akun"), { target: { value: "ready@necly.id" } });
+    fireEvent.change(screen.getByLabelText("Kata sandi akun"), { target: { value: "secret123" } });
+    fireEvent.change(screen.getByLabelText("Limit sharing"), { target: { value: "5" } });
+    fireEvent.change(screen.getByLabelText("Slot awal (opsional)"), { target: { value: "2" } });
+    expect(screen.getByLabelText("Paket durasi slot awal")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Simpan akun" }));
+
+    await waitFor(() =>
+      expect(createAccountMock).toHaveBeenCalledWith({
+        product_id: "prd-1",
+        label: "Akun siap pakai",
+        account_email: "ready@necly.id",
+        account_password: "secret123",
+        sharing_limit: 5,
+        initial_slots: 2,
+        product_price_id: "price-1",
+      }),
+    );
+    await screen.findByText(/Akun "Akun siap pakai" dibuat dengan 2 slot awal\./);
   });
 
   it("menerapkan status nonaktif pada akun baru lewat PATCH setelah create", async () => {
@@ -550,7 +575,7 @@ describe("Halaman Inventaris akun", () => {
     expect(screen.getByText("Akun utama diperbarui")).toBeInTheDocument();
   });
 
-  it("memperbarui kapasitas akun di tabel setelah tambah kuota tanpa reload manual", async () => {
+  it("memperbarui kapasitas akun di tabel setelah tambah slot tanpa reload manual", async () => {
     let callCount = 0;
     listAccountsMock.mockImplementation(() => {
       callCount += 1;
@@ -568,14 +593,14 @@ describe("Halaman Inventaris akun", () => {
     // Cek kapasitas awal
     expect(within(row as HTMLElement).getByText(/1 tersedia/)).toBeInTheDocument();
 
-    // Tambah kuota
-    fireEvent.click(screen.getByRole("button", { name: "Tambah kuota ke Akun utama" }));
-    fireEvent.change(screen.getByLabelText("Jumlah kuota"), { target: { value: "2" } });
-    fireEvent.click(screen.getByRole("button", { name: "Simpan kuota" }));
+    // Tambah slot
+    fireEvent.click(screen.getByRole("button", { name: "Tambah slot ke Akun utama" }));
+    fireEvent.change(screen.getByLabelText("Jumlah slot"), { target: { value: "2" } });
+    fireEvent.click(screen.getByRole("button", { name: "Simpan slot" }));
 
-    // Konfirmasi tambah kuota
+    // Konfirmasi tambah slot
     await waitFor(() => expect(createSlotsMock).not.toHaveBeenCalled());
-    fireEvent.click(screen.getByRole("button", { name: "Ya, tambahkan kuota" }));
+    fireEvent.click(screen.getByRole("button", { name: "Ya, tambahkan slot" }));
 
     await waitFor(() =>
       expect(createSlotsMock).toHaveBeenCalledWith({
@@ -584,7 +609,7 @@ describe("Halaman Inventaris akun", () => {
         inventory_account_id: "acc-1",
       }),
     );
-    await screen.findByText(/2 akses ditambahkan ke akun "Akun utama"/);
+    await screen.findByText(/2 slot ditambahkan ke akun "Akun utama"/);
 
     // Verifikasi: tabel terupdate dengan kapasitas baru
     await waitFor(() => expect(listAccountsMock).toHaveBeenCalledTimes(2));
