@@ -16,19 +16,21 @@ function GoogleMark() {
 }
 
 /**
- * Rendered only when the backend reports Google sign-in as configured, so an
- * unconfigured deployment never shows a button that leads nowhere. The check
- * happens at runtime, which means enabling Google later needs no rebuild here.
+ * Tombol tampil sejak render pertama dan hanya disembunyikan kalau backend
+ * benar-benar bilang Google nonaktif. Pemeriksaan provider berjalan lewat
+ * jaringan sesudah hidrasi; dulu hasilnya dipakai sebagai syarat tampil,
+ * sehingga satu request yang gagal (offline sesaat, cache, blokir ekstensi)
+ * membuat tombol masuk Google hilang sama sekali padahal Google aktif.
  */
 export function GoogleSignInButton({ label, help }: { label: string; help?: string }) {
-  const [enabled, setEnabled] = useState(false);
+  const [enabled, setEnabled] = useState<boolean | null>(null);
 
   useEffect(() => {
     let cancelled = false;
     authApi
       .authProviders()
       .then((providers) => {
-        if (!cancelled) setEnabled(providers.google);
+        if (!cancelled) setEnabled(providers.google === true);
       })
       .catch(() => undefined);
     return () => {
@@ -36,7 +38,7 @@ export function GoogleSignInButton({ label, help }: { label: string; help?: stri
     };
   }, []);
 
-  if (!enabled) return null;
+  if (enabled === false) return null;
 
   return (
     <>

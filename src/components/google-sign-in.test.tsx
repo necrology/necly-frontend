@@ -44,13 +44,27 @@ describe("tombol masuk dengan Google", () => {
     expect(screen.getByText(/akun yang sedang aktif di browser ini/)).toBeInTheDocument();
   });
 
-  // The check runs over the network; a failure must degrade to "no button".
-  it("tetap tidak menampilkan apa pun ketika pemeriksaan gagal", async () => {
+  // Pemeriksaan berjalan lewat jaringan. Kalau gagal, tombol harus TETAP
+  // tampil: pengguna lebih baik melihat tombol yang bisa dicoba daripada
+  // kehilangan satu-satunya jalan masuk lewat Google karena gangguan sesaat.
+  it("tetap menampilkan tombol ketika pemeriksaan provider gagal", async () => {
     providersMock.mockRejectedValue(new Error("offline"));
 
-    const { container } = render(<GoogleSignInButton label="Masuk dengan Google" />);
+    render(<GoogleSignInButton label="Masuk dengan Google" />);
 
     await waitFor(() => expect(providersMock).toHaveBeenCalled());
-    expect(container).toBeEmptyDOMElement();
+    expect(await screen.findByRole("link", { name: /Masuk dengan Google/ })).toHaveAttribute(
+      "href",
+      "https://api.example.test/api/v1/auth/google",
+    );
+  });
+
+  it("menampilkan tombol sejak render pertama, sebelum pemeriksaan selesai", () => {
+    providersMock.mockReturnValue(new Promise(() => undefined));
+
+    render(<GoogleSignInButton label="Masuk dengan Google" />);
+
+    expect(screen.getByRole("link", { name: /Masuk dengan Google/ })).toBeInTheDocument();
+    expect(screen.getByText("atau")).toBeInTheDocument();
   });
 });
