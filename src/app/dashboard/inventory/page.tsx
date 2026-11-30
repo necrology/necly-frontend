@@ -55,6 +55,10 @@ type AccountRow = {
   availableSlots: number;
   usedSlots: number;
   remainingSlots: number;
+  sellableSlots: number;
+  creatableSlots: number;
+  canCreateSlots: boolean;
+  hasSlots: boolean;
   sellable: boolean;
 };
 
@@ -75,6 +79,8 @@ type AccountDraft = {
   status: InventoryStatus;
   expires: string;
   sharingLimit: string;
+  initialSlots: string;
+  initialPriceId: string;
 };
 
 type AccountFormState = AccountDraft & {
@@ -95,13 +101,23 @@ type PendingStatusChange = {
   nextStatus: "active" | "inactive";
 };
 
-type PendingQuota = {
+type SlotFormState = {
+  accountId: string;
+  accountLabel: string;
+  productId: string;
+  productName: string;
+  priceId: string;
+  quantity: string;
+  maxSlots: number;
+};
+
+type PendingSlot = {
   accountId: string;
   accountLabel: string;
   priceId: string;
   priceLabel: string;
   quantity: number;
-  remainingAfter: number;
+  creatableAfter: number;
 };
 
 const ACCOUNT_PAGE_SIZE = 100;
@@ -161,6 +177,16 @@ function mapAccount(account: ApiInventoryAccount, productsById: Map<string, Prod
   const usedSlots = account.used_slots ?? Math.max(totalSlots - availableSlots, 0);
   const remainingSlots =
     account.remaining_slots ?? Math.max(sharingLimit - totalSlots, 0);
+  const sellableSlots =
+    typeof account.sellable_slots === "number" ? account.sellable_slots : availableSlots;
+  const creatableSlots =
+    typeof account.creatable_slots === "number"
+      ? account.creatable_slots
+      : Math.max(sharingLimit - totalSlots, 0);
+  const canCreateSlots =
+    typeof account.can_create_slots === "boolean" ? account.can_create_slots : creatableSlots > 0;
+  const hasSlots =
+    typeof account.has_slots === "boolean" ? account.has_slots : totalSlots > 0;
   const expired =
     Boolean(account.expires_at) && new Date(account.expires_at as string).getTime() < Date.now();
 
@@ -177,34 +203,49 @@ function mapAccount(account: ApiInventoryAccount, productsById: Map<string, Prod
     availableSlots,
     usedSlots,
     remainingSlots,
+    sellableSlots,
+    creatableSlots,
+    canCreateSlots,
+    hasSlots,
     sellable: account.sellable ?? (account.status === "active" && !expired),
   };
 }
 
 function buildDemoAccounts(): AccountRow[] {
-  return seedInventoryAccounts.map((seed, index) => ({
-    id: seed.id,
-    productId: DEMO_PRODUCTS.find((product) => product.name === seed.product)?.id ?? `demo-product-${index}`,
-    productName: seed.product,
-    label: `Akun ${index + 1}`,
-    accountEmail: `akun${index + 1}@contoh.test`,
-    status: seed.status === "Kedaluwarsa" ? "expired" : "active",
-    expiresAt: null,
-    sharingLimit: Math.max(seed.totalSlots, 1),
-    totalSlots: seed.totalSlots,
-    availableSlots: Math.max(seed.totalSlots - seed.usedSlots, 0),
-    usedSlots: seed.usedSlots,
-    remainingSlots: Math.max(Math.max(seed.totalSlots, 1) - seed.totalSlots, 0),
-    sellable: seed.status !== "Kedaluwarsa",
-  }));
+  return seedInventoryAccounts.map((seed, index) => {
+    const totalSlots = seed.totalSlots;
+    const usedSlots = seed.usedSlots;
+    const availableSlots = Math.max(totalSlots - usedSlots, 0);
+    const sharingLimit = Math.max(totalSlots, 1);
+    const creatableSlots = Math.max(sharingLimit - totalSlots, 0);
+    return {
+      id: seed.id,
+      productId: DEMO_PRODUCTS.find((product) => product.name === seed.product)?.id ?? `demo-product-${index}`,
+      productName: seed.product,
+      label: `Akun ${index + 1}`,
+      accountEmail: `akun${index + 1}@contoh.test`,
+      status: seed.status === "Kedaluwarsa" ? "expired" : "active",
+      expiresAt: null,
+      sharingLimit,
+      totalSlots,
+      availableSlots,
+      usedSlots,
+      remainingSlots: creatableSlots,
+      sellableSlots: availableSlots,
+      creatableSlots,
+      canCreateSlots: creatableSlots > 0,
+      hasSlots: totalSlots > 0,
+      sellable: seed.status !== "Kedaluwarsa",
+    };
+  });
 }
 
-function describeInventoryError(error: unknown, action: "load" | "save" | "slot" | "quota") {
+function describeInventoryError(error: unknown, action: "load" | "save" | "slot") {
   if (error instanceof ApiError) {
     const code = apiErrorCode(error);
     switch (code) {
       case "sharing_limit_exceeded":
-        return "Limit sharing tercapai: jumlah akses melebihi kapasitas akun. Kurangi jumlah akses atau naikkan limit akun.";
+        return "Limit sharing tercapai: jumlah slot melebihi kapasitas akun. Kurangi jumlah slot atau naikkan limit akun.";
       case "inventory_account_unavailable":
         return "Akun inventaris tidak aktif atau sudah kedaluwarsa. Pilih akun lain atau aktifkan akun tersebut.";
       case "inventory_account_mismatch":
@@ -254,9 +295,9 @@ export default function InventoryPage() {
   const [pendingSave, setPendingSave] = useState<PendingAccountSave | null>(null);
   const [pendingStatus, setPendingStatus] = useState<PendingStatusChange | null>(null);
 
-  const [quotaForm, setQuotaForm] = useState<{ accountId: string; priceId: string; quantity: string } | null>(null);
-  const [quotaError, setQuotaError] = useState("");
-  const [pendingQuota, setPendingQuota] = useState<PendingQuota | null>(null);
+  const [slotForm, setSlotForm] = useState<SlotFormState | null>(null);
+  const [slotError, setSlotError] = useState("");
+  const [pendingSlot, setPendingSlot] = useState<PendingSlot | null>(null);
 
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [assignments, setAssignments] = useState<Record<string, AssignmentState>>({});
@@ -450,38 +491,38 @@ export default function InventoryPage() {
   }, [products]);
 
   const metrics = useMemo(() => {
-    const available = accounts.reduce((sum, account) => sum + account.availableSlots, 0);
+    const available = accounts.reduce((sum, account) => sum + account.sellableSlots, 0);
     const provisioned = accounts.reduce((sum, account) => sum + account.totalSlots, 0);
     const used = accounts.reduce((sum, account) => sum + account.usedSlots, 0);
+    const creatable = accounts.reduce((sum, account) => sum + account.creatableSlots, 0);
     const productCount = new Set(accounts.map((account) => account.productId)).size;
     const attention = accounts.filter(
-      (account) => !account.sellable || account.availableSlots === 0 || account.remainingSlots === 0,
+      (account) => !account.sellable || account.sellableSlots === 0 || account.creatableSlots === 0,
     ).length;
 
-    return { available, provisioned, used, productCount, attention };
+    return { available, provisioned, used, creatable, productCount, attention };
   }, [accounts]);
-
-  const selectedSlotAccount = useMemo(
-    () => (quotaForm ? accounts.find((account) => account.id === quotaForm.accountId) ?? null : null),
-    [accounts, quotaForm],
-  );
-  const quotaProduct = selectedSlotAccount ? productById.get(selectedSlotAccount.productId) ?? null : null;
 
   const openCreateForm = () => {
     setActionError("");
     setNotice("");
     setPendingSave(null);
     setPendingStatus(null);
+    setSlotForm(null);
     setFormError("");
+    const firstProduct = products[0];
+    const initialPriceId = firstProduct?.prices[0]?.id ?? "";
     setAccountForm({
       mode: "create",
-      productId: products[0]?.id ?? "",
+      productId: firstProduct?.id ?? "",
       label: "",
       accountEmail: "",
       accountPassword: "",
       status: "active",
       expires: "",
       sharingLimit: "1",
+      initialSlots: "0",
+      initialPriceId,
     });
   };
 
@@ -490,6 +531,7 @@ export default function InventoryPage() {
     setNotice("");
     setPendingSave(null);
     setPendingStatus(null);
+    setSlotForm(null);
     setFormError("");
     setAccountForm({
       mode: "edit",
@@ -502,6 +544,8 @@ export default function InventoryPage() {
       status: (account.status as InventoryStatus) ?? "active",
       expires: toDateInput(account.expiresAt),
       sharingLimit: String(account.sharingLimit),
+      initialSlots: "0",
+      initialPriceId: "",
     });
   };
 
@@ -511,47 +555,32 @@ export default function InventoryPage() {
     setFormError("");
   };
 
-  const openQuotaForm = (account?: AccountRow) => {
+  const openSlotForm = (account: AccountRow) => {
     setActionError("");
     setNotice("");
-    setQuotaError("");
-    setPendingQuota(null);
+    setSlotError("");
+    setPendingSlot(null);
     setPendingSave(null);
     setPendingStatus(null);
 
-    const fallback =
-      account ??
-      accounts.find((item) => item.sellable && item.remainingSlots > 0) ??
-      accounts[0] ??
-      null;
-    if (!fallback) {
-      setActionError("Belum ada akun inventaris. Tambahkan akun terlebih dahulu.");
-      return;
-    }
-
-    const product = productById.get(fallback.productId);
+    const product = productById.get(account.productId);
     const priceId = product?.prices[0]?.id ?? "";
-    const defaultQuantity = Math.max(1, Math.min(10, fallback.remainingSlots || 1));
-    setQuotaForm({ accountId: fallback.id, priceId, quantity: String(defaultQuantity) });
-  };
-
-  const closeQuotaForm = () => {
-    setQuotaForm(null);
-    setQuotaError("");
-    setPendingQuota(null);
-  };
-
-  const handleQuotaAccountChange = (accountId: string) => {
-    const account = accounts.find((item) => item.id === accountId);
-    const product = account ? productById.get(account.productId) : null;
-    const defaultQuantity = Math.max(1, Math.min(10, account?.remainingSlots || 1));
-    setQuotaError("");
-    setPendingQuota(null);
-    setQuotaForm({
-      accountId,
-      priceId: product?.prices[0]?.id ?? "",
+    const defaultQuantity = Math.max(1, Math.min(10, account.creatableSlots || 1));
+    setSlotForm({
+      accountId: account.id,
+      accountLabel: account.label,
+      productId: account.productId,
+      productName: account.productName,
+      priceId,
       quantity: String(defaultQuantity),
+      maxSlots: account.creatableSlots,
     });
+  };
+
+  const closeSlotForm = () => {
+    setSlotForm(null);
+    setSlotError("");
+    setPendingSlot(null);
   };
 
   const submitAccount = async (event: React.FormEvent<HTMLFormElement>) => {
@@ -589,6 +618,18 @@ export default function InventoryPage() {
       return;
     }
 
+    const initialSlots = accountForm.mode === "create" ? Number(accountForm.initialSlots || "0") : 0;
+    if (accountForm.mode === "create") {
+      if (!Number.isInteger(initialSlots) || initialSlots < 0 || initialSlots > sharingLimit) {
+        setFormError(`Jumlah slot awal harus berupa angka antara 0 dan limit sharing (${sharingLimit}).`);
+        return;
+      }
+      if (initialSlots > 0 && !accountForm.initialPriceId) {
+        setFormError("Pilih paket durasi untuk slot awal.");
+        return;
+      }
+    }
+
     if (accountForm.mode === "create") {
       const payload: Record<string, unknown> = {
         product_id: accountForm.productId,
@@ -598,6 +639,10 @@ export default function InventoryPage() {
         sharing_limit: sharingLimit,
       };
       if (accountForm.expires) payload.expires_at = toExpiresAt(accountForm.expires);
+      if (initialSlots > 0) {
+        payload.initial_slots = initialSlots;
+        payload.product_price_id = accountForm.initialPriceId;
+      }
 
       setSubmitting(true);
       try {
@@ -613,10 +658,14 @@ export default function InventoryPage() {
               status: accountForm.status,
               expiresAt: accountForm.expires ? toExpiresAt(accountForm.expires) : null,
               sharingLimit,
-              totalSlots: 0,
-              availableSlots: 0,
+              totalSlots: initialSlots,
+              availableSlots: initialSlots,
               usedSlots: 0,
-              remainingSlots: sharingLimit,
+              remainingSlots: Math.max(sharingLimit - initialSlots, 0),
+              sellableSlots: initialSlots,
+              creatableSlots: Math.max(sharingLimit - initialSlots, 0),
+              canCreateSlots: initialSlots < sharingLimit,
+              hasSlots: initialSlots > 0,
               sellable: accountForm.status === "active",
             },
             ...current,
@@ -637,9 +686,31 @@ export default function InventoryPage() {
               return;
             }
           }
+          if (initialSlots > 0 && created?.id) {
+            try {
+              const persisted = await adminApi.getInventoryAccount(created.id);
+              const persistedTotal = persisted.total_slots ?? 0;
+              const persistedSellable = typeof persisted.sellable_slots === "number"
+                ? persisted.sellable_slots
+                : persisted.available_slots ?? 0;
+              if (persistedTotal === 0 && persistedSellable === 0) {
+                await adminApi.createInventorySlots({
+                  product_price_id: accountForm.initialPriceId,
+                  quantity: initialSlots,
+                  inventory_account_id: created.id,
+                });
+              }
+            } catch {
+              // Non-fatal fallback
+            }
+          }
         }
 
-        setNotice(`Akun "${label}" dibuat. Klik "Tambah kuota" pada baris akun untuk menambahkan kuota jual.`);
+        setNotice(
+          initialSlots > 0
+            ? `Akun "${label}" dibuat dengan ${initialSlots} slot awal.`
+            : `Akun "${label}" dibuat.`,
+        );
         closeAccountForm();
         if (!DEMO_MODE) await refreshAccounts();
       } catch (error) {
@@ -757,61 +828,62 @@ export default function InventoryPage() {
     }
   };
 
-  const submitQuotas = async (event: React.FormEvent<HTMLFormElement>) => {
+  const submitSlot = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (!quotaForm) return;
+    if (!slotForm) return;
 
-    setQuotaError("");
+    setSlotError("");
     setActionError("");
 
-    const account = selectedSlotAccount;
+    const account = accounts.find((item) => item.id === slotForm.accountId);
     if (!account) {
-      setQuotaError("Pilih akun inventaris terlebih dahulu.");
+      setSlotError("Pilih akun inventaris terlebih dahulu.");
       return;
     }
-    if (!quotaForm.priceId) {
-      setQuotaError("Pilih paket durasi untuk akses ini.");
+    if (!slotForm.priceId) {
+      setSlotError("Pilih paket durasi untuk slot ini.");
       return;
     }
 
-    const quantity = Number(quotaForm.quantity);
+    const quantity = Number(slotForm.quantity);
     if (!Number.isInteger(quantity) || quantity < 1 || quantity > 100) {
-      setQuotaError("Jumlah akses harus berupa angka antara 1 dan 100.");
+      setSlotError("Jumlah slot harus berupa angka antara 1 dan 100.");
       return;
     }
     if (!account.sellable) {
-      setQuotaError("Akun ini nonaktif atau sudah kedaluwarsa. Aktifkan akun terlebih dahulu.");
+      setSlotError("Akun ini nonaktif atau sudah kedaluwarsa. Aktifkan akun terlebih dahulu.");
       return;
     }
-    if (quantity > account.remainingSlots) {
-      setQuotaError(
-        `Jumlah melebihi kapasitas akun. Sisa kapasitas ${account.label}: ${account.remainingSlots} akses (limit ${account.sharingLimit}).`,
+    if (quantity > account.creatableSlots) {
+      setSlotError(
+        `Jumlah melebihi kapasitas akun. Kapasitas bisa dibuat ${account.label}: ${account.creatableSlots} slot (limit ${account.sharingLimit}).`,
       );
       return;
     }
 
-    const price = quotaProduct?.prices.find((item) => item.id === quotaForm.priceId);
-    setPendingQuota({
+    const product = productById.get(slotForm.productId);
+    const price = product?.prices.find((item) => item.id === slotForm.priceId);
+    setPendingSlot({
       accountId: account.id,
       accountLabel: account.label,
-      priceId: quotaForm.priceId,
-      priceLabel: price ? `${quotaProduct?.name ?? account.productName} · ${price.label}` : quotaForm.priceId,
+      priceId: slotForm.priceId,
+      priceLabel: price ? `${product?.name ?? account.productName} · ${price.label}` : slotForm.priceId,
       quantity,
-      remainingAfter: Math.max(account.remainingSlots - quantity, 0),
+      creatableAfter: Math.max(account.creatableSlots - quantity, 0),
     });
   };
 
-  const applyQuotaCreation = async () => {
-    if (!pendingQuota) return;
-    const account = accounts.find((item) => item.id === pendingQuota.accountId);
+  const applySlotCreation = async () => {
+    if (!pendingSlot) return;
+    const account = accounts.find((item) => item.id === pendingSlot.accountId);
     if (!account) {
-      setQuotaError("Akun inventaris tidak ditemukan. Muat ulang daftar akun.");
-      setPendingQuota(null);
+      setSlotError("Akun inventaris tidak ditemukan. Muat ulang daftar akun.");
+      setPendingSlot(null);
       return;
     }
 
     setSubmitting(true);
-    setQuotaError("");
+    setSlotError("");
     setActionError("");
     try {
       if (DEMO_MODE) {
@@ -820,29 +892,33 @@ export default function InventoryPage() {
             item.id === account.id
               ? {
                   ...item,
-                  totalSlots: item.totalSlots + pendingQuota.quantity,
-                  availableSlots: item.availableSlots + pendingQuota.quantity,
-                  remainingSlots: Math.max(item.remainingSlots - pendingQuota.quantity, 0),
+                  totalSlots: item.totalSlots + pendingSlot.quantity,
+                  availableSlots: item.availableSlots + pendingSlot.quantity,
+                  sellableSlots: item.sellableSlots + pendingSlot.quantity,
+                  remainingSlots: Math.max(item.remainingSlots - pendingSlot.quantity, 0),
+                  creatableSlots: Math.max(item.creatableSlots - pendingSlot.quantity, 0),
+                  canCreateSlots: Math.max(item.creatableSlots - pendingSlot.quantity, 0) > 0,
+                  hasSlots: true,
                 }
               : item,
           ),
         );
-        setNotice(`${pendingQuota.quantity} akses demo ditambahkan ke akun "${account.label}".`);
+        setNotice(`${pendingSlot.quantity} slot demo ditambahkan ke akun "${account.label}".`);
       } else {
         const result = await adminApi.createInventorySlots({
-          product_price_id: pendingQuota.priceId,
-          quantity: pendingQuota.quantity,
-          inventory_account_id: pendingQuota.accountId,
+          product_price_id: pendingSlot.priceId,
+          quantity: pendingSlot.quantity,
+          inventory_account_id: pendingSlot.accountId,
         });
-        setNotice(`${result.created} akses ditambahkan ke akun "${account.label}".`);
+        setNotice(`${result.created} slot ditambahkan ke akun "${account.label}".`);
         await refreshAccounts();
         if (expandedId) await loadAssignments(expandedId, true);
       }
 
-      closeQuotaForm();
+      closeSlotForm();
     } catch (error) {
-      setQuotaError(describeInventoryError(error, "quota"));
-      setPendingQuota(null);
+      setSlotError(describeInventoryError(error, "slot"));
+      setPendingSlot(null);
       if (!DEMO_MODE) await refreshAccounts();
     } finally {
       setSubmitting(false);
@@ -990,14 +1066,9 @@ export default function InventoryPage() {
         title="Inventaris akun"
         description="Kelola akun langganan yang dijual, batas sharing, kapasitas akses, dan assignment pesanan."
         actions={
-          <>
-            <button className="button button-secondary button-sm" type="button" onClick={() => openQuotaForm()} disabled={accounts.length === 0}>
-              <Boxes size={13} /> Tambah kuota
-            </button>
-            <button className="button button-primary button-sm" type="button" onClick={openCreateForm}>
-              <Plus size={13} /> Tambah akun
-            </button>
-          </>
+          <button className="button button-primary button-sm" type="button" onClick={openCreateForm}>
+            <Plus size={13} /> Tambah akun
+          </button>
         }
       />
 
@@ -1015,10 +1086,10 @@ export default function InventoryPage() {
         <MetricCard
           label="Akses tersedia"
           value={String(metrics.available)}
-          change={`Dari ${metrics.provisioned} akses terprovisi`}
+          change={`Dari ${metrics.provisioned} slot terprovisi (${metrics.creatable} bisa dibuat)`}
         />
         <MetricCard
-          label="Akses terpakai"
+          label="Slot terpakai"
           value={String(metrics.used)}
           change="Assignment pesanan aktif"
         />
@@ -1086,7 +1157,11 @@ export default function InventoryPage() {
                     inputId="inv-product"
                     ariaLabel="Produk"
                     value={accountForm.productId}
-                    onChange={(value) => setAccountForm({ ...accountForm, productId: value })}
+                    onChange={(value) => {
+                      const selectedProduct = productById.get(value);
+                      const initialPriceId = selectedProduct?.prices[0]?.id ?? "";
+                      setAccountForm({ ...accountForm, productId: value, initialPriceId });
+                    }}
                     placeholder="Pilih produk"
                     required
                     options={products.map((product) => ({ value: product.id, label: product.name }))}
@@ -1178,6 +1253,42 @@ export default function InventoryPage() {
                   Opsional. Tanggal yang sudah tersimpan tidak dapat dihapus dari form ini.
                 </p>
               </div>
+              {accountForm.mode === "create" && (
+                <>
+                  <div className="field">
+                    <label className="label" htmlFor="inv-initial-slots">Slot awal (opsional)</label>
+                    <input
+                      className="input"
+                      id="inv-initial-slots"
+                      type="number"
+                      min="0"
+                      max={Number(accountForm.sharingLimit) || 1000}
+                      value={accountForm.initialSlots}
+                      onChange={(event) => setAccountForm({ ...accountForm, initialSlots: event.target.value })}
+                    />
+                    <p className="muted" style={{ margin: 0, fontSize: 11 }}>
+                      Jumlah slot yang langsung dibuat saat akun didaftarkan (maksimal sesuai limit sharing).
+                    </p>
+                  </div>
+                  {Number(accountForm.initialSlots) > 0 && (
+                    <div className="field">
+                      <label className="label" htmlFor="inv-initial-price">Paket durasi slot awal</label>
+                      <SearchableSelect
+                        inputId="inv-initial-price"
+                        ariaLabel="Paket durasi slot awal"
+                        value={accountForm.initialPriceId}
+                        onChange={(value) => setAccountForm({ ...accountForm, initialPriceId: value })}
+                        placeholder="Pilih paket"
+                        required
+                        options={(productById.get(accountForm.productId)?.prices ?? []).map((price) => ({
+                          value: price.id,
+                          label: price.label,
+                        }))}
+                      />
+                    </div>
+                  )}
+                </>
+              )}
               {formError && (
                 <p className="field field-full" role="alert" style={{ color: "var(--danger)", fontSize: 11, margin: 0 }}>
                   {formError}
@@ -1203,108 +1314,91 @@ export default function InventoryPage() {
         </Modal>
       )}
 
-      {quotaForm && (
+      {slotForm && (
         <Modal
-          title="Tambah kuota akun"
-          description="Tambahkan kapasitas jual pada akun inventaris yang masih memiliki sisa kuota."
+          title={`Tambah slot — ${slotForm.accountLabel}`}
+          description={`Tambahkan slot pada akun ${slotForm.accountLabel} (${slotForm.productName}).`}
           size="lg"
-          onClose={closeQuotaForm}
+          onClose={closeSlotForm}
           footer={
             <>
-              <button className="button button-secondary" type="button" onClick={closeQuotaForm} disabled={submitting}>
+              <button className="button button-secondary" type="button" onClick={closeSlotForm} disabled={submitting}>
                 Batal
               </button>
               <button
                 className="button button-primary"
                 type="submit"
-                form="inventory-quota-form"
-                disabled={submitting || !selectedSlotAccount || selectedSlotAccount.remainingSlots === 0}
+                form="inventory-slot-form"
+                disabled={submitting || slotForm.maxSlots <= 0}
               >
                 {submitting && <Loader2 size={13} className="commerce-spin" aria-hidden="true" />}
-                {submitting ? "Menyimpan…" : "Simpan kuota"}
+                {submitting ? "Menyimpan…" : "Simpan slot"}
               </button>
             </>
           }
         >
-          <form id="inventory-quota-form" onSubmit={submitQuotas} aria-label="Form tambah kuota">
+          <form id="inventory-slot-form" onSubmit={submitSlot} aria-label="Form tambah slot">
             <div className="form-grid">
               <div className="field">
-                <label className="label" htmlFor="inv-quota-account">Akun</label>
+                <label className="label" htmlFor="inv-slot-price">Paket</label>
                 <SearchableSelect
-                  inputId="inv-quota-account"
-                  ariaLabel="Akun"
-                  value={quotaForm.accountId}
-                  onChange={handleQuotaAccountChange}
+                  inputId="inv-slot-price"
+                  ariaLabel="Paket"
+                  value={slotForm.priceId}
+                  onChange={(value) => {
+                    setSlotForm({ ...slotForm, priceId: value });
+                    setPendingSlot(null);
+                  }}
+                  placeholder="Pilih paket"
                   required
-                  options={accounts.map((account) => ({
-                    value: account.id,
-                    label: `${account.productName} · ${account.label} · sisa ${account.remainingSlots} kuota`,
+                  options={(productById.get(slotForm.productId)?.prices ?? []).map((price) => ({
+                    value: price.id,
+                    label: price.label,
                   }))}
                 />
               </div>
               <div className="field">
-                <label className="label" htmlFor="inv-quota-price">Paket</label>
-                <SearchableSelect
-                  inputId="inv-quota-price"
-                  ariaLabel="Paket"
-                  value={quotaForm.priceId}
-                  onChange={(value) => {
-                    setQuotaForm({ ...quotaForm, priceId: value });
-                    setPendingQuota(null);
-                  }}
-                  placeholder="Pilih paket"
-                  required
-                  options={(quotaProduct?.prices ?? []).map((price) => ({ value: price.id, label: price.label }))}
-                />
-                {quotaProduct && quotaProduct.prices.length === 0 && (
-                  <p className="muted" style={{ margin: 0, fontSize: 11 }}>Produk ini belum memiliki paket aktif.</p>
-                )}
-              </div>
-              <div className="field">
-                <label className="label" htmlFor="inv-quota-quantity">Jumlah kuota</label>
+                <label className="label" htmlFor="inv-slot-quantity">Jumlah slot</label>
                 <input
                   className="input"
-                  id="inv-quota-quantity"
+                  id="inv-slot-quantity"
                   type="number"
                   min="1"
                   max="100"
-                  value={quotaForm.quantity}
+                  value={slotForm.quantity}
                   onChange={(event) => {
-                    setQuotaForm({ ...quotaForm, quantity: event.target.value });
-                    setPendingQuota(null);
+                    setSlotForm({ ...slotForm, quantity: event.target.value });
+                    setPendingSlot(null);
                   }}
                   required
                 />
-                {selectedSlotAccount && (
-                  <p className="muted" style={{ margin: 0, fontSize: 11 }}>
-                    Sisa kapasitas {selectedSlotAccount.label}: {selectedSlotAccount.remainingSlots} kuota
-                    {" "}(limit {selectedSlotAccount.sharingLimit}, terprovisi {selectedSlotAccount.totalSlots}).
-                  </p>
-                )}
-                {selectedSlotAccount && selectedSlotAccount.remainingSlots === 0 && (
+                <p className="muted" style={{ margin: 0, fontSize: 11 }}>
+                  Kapasitas slot yang masih bisa dibuat: {slotForm.maxSlots} slot.
+                </p>
+                {slotForm.maxSlots <= 0 && (
                   <p role="alert" style={{ margin: 0, color: "var(--danger)", fontSize: 11 }}>
-                    Limit sharing akun ini sudah tercapai. Naikkan limit atau pilih akun lain.
+                    Limit sharing akun ini sudah tercapai. Naikkan limit sharing untuk menambah slot.
                   </p>
                 )}
               </div>
-              {quotaError && (
+              {slotError && (
                 <p className="field field-full" role="alert" style={{ color: "var(--danger)", fontSize: 11, margin: 0 }}>
-                  {quotaError}
+                  {slotError}
                 </p>
               )}
 
-              {pendingQuota && (
-                <div className="notice field-full" role="alertdialog" aria-label="Konfirmasi tambah kuota">
+              {pendingSlot && (
+                <div className="notice field-full" role="alertdialog" aria-label="Konfirmasi tambah slot">
                   <p style={{ margin: "0 0 12px" }}>
-                    Konfirmasi tambah kuota: {pendingQuota.quantity} kuota pada akun {`"${pendingQuota.accountLabel}"`} untuk paket{" "}
-                    {pendingQuota.priceLabel}. Sisa kapasitas setelah ditambahkan: {pendingQuota.remainingAfter} kuota.
+                    Konfirmasi tambah slot: {pendingSlot.quantity} slot pada akun {`"${pendingSlot.accountLabel}"`} untuk paket{" "}
+                    {pendingSlot.priceLabel}. Sisa kapasitas yang bisa dibuat setelahnya: {pendingSlot.creatableAfter} slot.
                   </p>
                   <div className="table-actions" style={{ justifyContent: "flex-start" }}>
-                    <button className="button button-primary button-sm" type="button" onClick={applyQuotaCreation} disabled={submitting}>
+                    <button className="button button-primary button-sm" type="button" onClick={applySlotCreation} disabled={submitting}>
                       {submitting && <Loader2 size={13} className="commerce-spin" aria-hidden="true" />}
-                      {submitting ? "Menyimpan…" : "Ya, tambahkan kuota"}
+                      {submitting ? "Menyimpan…" : "Ya, tambahkan slot"}
                     </button>
-                    <button className="button button-secondary button-sm" type="button" onClick={() => setPendingQuota(null)} disabled={submitting}>
+                    <button className="button button-secondary button-sm" type="button" onClick={() => setPendingSlot(null)} disabled={submitting}>
                       Batal
                     </button>
                   </div>
@@ -1365,7 +1459,7 @@ export default function InventoryPage() {
                 <th>Status</th>
                 <th>Kedaluwarsa</th>
                 <th>Limit sharing</th>
-                <th>Kuota akun</th>
+                <th>Kapasitas slot</th>
                 <th>Assignment</th>
                 <th aria-label="Aksi" />
               </tr>
@@ -1392,7 +1486,7 @@ export default function InventoryPage() {
                       onToggleAssignments={() => toggleAssignments(account.id)}
                       onLoadMoreAssignments={() => loadMoreAssignments(account.id)}
                       onEdit={() => openEditForm(account)}
-                      onAddSlot={() => openQuotaForm(account)}
+                      onAddSlot={() => openSlotForm(account)}
                       onToggleStatus={() =>
                         setPendingStatus({
                           accountId: account.id,
@@ -1446,11 +1540,14 @@ function AccountRows({
         <td className="tabular">{account.sharingLimit}</td>
         <td>
           {account.totalSlots === 0 ? (
-            <span className="muted">Belum ada akses</span>
+            <span className="muted">Belum ada slot ({account.creatableSlots} bisa dibuat)</span>
           ) : (
             <>
               <span className="tabular">{account.usedSlots} / {account.totalSlots}</span>
-              <span className="muted"> · {account.availableSlots} tersedia</span>
+              <span className="muted"> · {account.sellableSlots} tersedia</span>
+              {account.creatableSlots > 0 && (
+                <span className="muted"> ({account.creatableSlots} bisa dibuat)</span>
+              )}
             </>
           )}
           <div
@@ -1491,10 +1588,11 @@ function AccountRows({
               className={account.totalSlots === 0 ? "button button-secondary button-sm" : "table-action"}
               type="button"
               onClick={onAddSlot}
-              title="Tambah kuota"
-              aria-label={`Tambah kuota ke ${account.label}`}
+              title="Tambah slot"
+              aria-label={`Tambah slot ke ${account.label}`}
+              disabled={!account.canCreateSlots || !account.sellable}
             >
-              <Plus size={13} />{account.totalSlots === 0 ? " Tambah kuota" : null}
+              <Plus size={13} />{account.totalSlots === 0 ? " Tambah slot" : null}
             </button>
             <button
               className="table-action"

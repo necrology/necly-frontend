@@ -266,8 +266,7 @@ describe("revisi QA putaran kedua", () => {
     expect(seed).not.toContain("MusicFlow Slot Keluarga");
     expect(seed).not.toContain("Readly Slot Keluarga");
     expect(inventoryPage).toContain('label="Akses tersedia"');
-    expect(inventoryPage).toContain("Tambah kuota akun");
-    expect(inventoryPage).not.toContain("Konfirmasi tambah slot");
+    expect(inventoryPage).not.toContain("Tambah kuota akun");
   });
 
   it("email punya jalur kirim ulang dan kontak admin saat gagal", () => {
