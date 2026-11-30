@@ -1,7 +1,7 @@
 "use client";
 
 import { Download, Eye, Loader2, Search, X } from "lucide-react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Modal } from "@/components/modal";
 import { DashboardTableSkeleton } from "@/components/dashboard-skeleton";
 import { PageHeader } from "@/components/page-header";
@@ -14,6 +14,7 @@ import { mapApiOrderToDashboardOrder } from "@/lib/admin-mappers";
 import { downloadCsv } from "@/lib/csv";
 import type { DashboardOrder } from "@/lib/types";
 import { ORDER_STATUS_OPTIONS } from "@/lib/order-status";
+import { useAutoSync } from "@/lib/use-auto-sync";
 import { useSearchQueryParam } from "@/lib/use-search-query-param";
 import { AdminOrderDetail } from "./[orderId]/admin-order-detail";
 
@@ -31,49 +32,68 @@ export default function OrdersAdminPage() {
   const [total, setTotal] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [detailOrderId, setDetailOrderId] = useState<string | null>(null);
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
+  /**
+   * Memuat ulang halaman pertama dari server. Dipakai saat mount, saat modal
+   * detail ditutup (status pesanan bisa berubah karena pengiriman akun), dan
+   * saat tab kembali aktif sehingga daftar tidak pernah menampilkan data basi.
+   */
+  const loadOrders = useCallback(async () => {
+    if (DEMO_MODE) return;
+    try {
+      const user = await bootstrapAuth();
+      if (!mountedRef.current) return;
+      if (!user) {
+        setError("Sesi tidak valid. Silakan masuk kembali.");
+        return;
+      }
+      if (user.role !== "admin") {
+        // Penjual tidak boleh memicu request data pesanan admin.
+        setError("Akses ditolak: hanya admin yang dapat mengelola pesanan");
+        return;
+      }
+
+      const response = await adminApi.listOrders({ page: 1, per_page: 50 });
+      if (!mountedRef.current) return;
+      if (!Array.isArray(response.orders)) {
+        setError("Respons pesanan dari server tidak sesuai kontrak");
+        return;
+      }
+      setApiOrders(response.orders.map(mapApiOrderToDashboardOrder));
+      setPage(typeof response.page === "number" ? response.page : 1);
+      setTotal(typeof response.total === "number" ? response.total : response.orders.length);
+      setError(null);
+    } catch {
+      if (mountedRef.current) setError("Gagal memuat pesanan dari server");
+    } finally {
+      if (mountedRef.current) setLoading(false);
+    }
+  }, []);
 
   useEffect(() => {
     if (DEMO_MODE) {
       Promise.resolve().then(() => setLoading(false));
       return;
     }
+    void Promise.resolve().then(() => loadOrders());
+  }, [loadOrders]);
 
-    let cancelled = false;
+  // Sinkron otomatis ketika operator kembali ke tab ini: mutasi dari tab lain,
+  // perangkat lain, atau proses backend langsung terlihat tanpa reload manual.
+  useAutoSync(loadOrders, { enabled: !DEMO_MODE });
 
-    async function loadOrders() {
-      try {
-        const user = await bootstrapAuth();
-        if (cancelled) return;
-        if (!user) {
-          setError("Sesi tidak valid. Silakan masuk kembali.");
-          return;
-        }
-        if (user.role !== "admin") {
-          // Penjual tidak boleh memicu request data pesanan admin.
-          setError("Akses ditolak: hanya admin yang dapat mengelola pesanan");
-          return;
-        }
-
-        const response = await adminApi.listOrders({ page: 1, per_page: 50 });
-        if (!Array.isArray(response.orders)) {
-          setError("Respons pesanan dari server tidak sesuai kontrak");
-          return;
-        }
-        setApiOrders(response.orders.map(mapApiOrderToDashboardOrder));
-        setPage(typeof response.page === "number" ? response.page : 1);
-        setTotal(typeof response.total === "number" ? response.total : response.orders.length);
-      } catch {
-        if (!cancelled) setError("Gagal memuat pesanan dari server");
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
-    }
-
+  const closeDetail = useCallback(() => {
+    setDetailOrderId(null);
     void loadOrders();
-    return () => {
-      cancelled = true;
-    };
-  }, []);
+  }, [loadOrders]);
 
   const sourceOrders = useMemo(() => DEMO_MODE ? dashboardOrders : apiOrders ?? [], [apiOrders]);
 
@@ -246,7 +266,7 @@ export default function OrdersAdminPage() {
         <Modal
           title={`Detail Pesanan ${detailOrderId}`}
           description="Informasi lengkap pesanan, pembayaran, dan pengiriman akun."
-          onClose={() => setDetailOrderId(null)}
+          onClose={closeDetail}
           size="lg"
         >
           <AdminOrderDetail orderId={detailOrderId} />

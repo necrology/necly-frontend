@@ -461,4 +461,168 @@ describe("Halaman Inventaris akun", () => {
     expect(screen.getByText("150")).toBeInTheDocument();
     expect(screen.getByText("1 termuat · 1 produk (dari halaman termuat)")).toBeInTheDocument();
   });
+
+  it("menampilkan akun baru di tabel setelah dibuat tanpa reload manual", async () => {
+    let callCount = 0;
+    listAccountsMock.mockImplementation(() => {
+      callCount += 1;
+      if (callCount === 1) {
+        return Promise.resolve({ accounts: [ACCOUNT, SECOND_ACCOUNT], page: 1, per_page: 100, total: 2 });
+      }
+      const newAccount = {
+        id: "acc-new",
+        product_id: "prd-1",
+        product: PRODUCT,
+        label: "Akun baru",
+        account_email: "akun-baru@necly.id",
+        status: "active",
+        sharing_limit: 8,
+        expires_at: null,
+        total_slots: 0,
+        available_slots: 0,
+        used_slots: 0,
+        remaining_slots: 8,
+        sellable: true,
+      };
+      return Promise.resolve({ accounts: [newAccount, ACCOUNT, SECOND_ACCOUNT], page: 1, per_page: 100, total: 3 });
+    });
+
+    render(<InventoryPage />);
+    await screen.findByText("Akun utama");
+
+    // Pastikan akun awal ada di tabel
+    expect(screen.getByText("Akun utama")).toBeInTheDocument();
+    expect(screen.queryByText("Akun baru")).not.toBeInTheDocument();
+
+    // Buka form tambah akun
+    fireEvent.click(screen.getByRole("button", { name: "Tambah akun" }));
+    fireEvent.change(screen.getByLabelText("Label akun"), { target: { value: "Akun baru" } });
+    fireEvent.change(screen.getByLabelText("Email akun"), { target: { value: "akun-baru@necly.id" } });
+    fireEvent.change(screen.getByLabelText("Kata sandi akun"), { target: { value: "kata-sandi" } });
+    fireEvent.change(screen.getByLabelText("Limit sharing"), { target: { value: "8" } });
+    fireEvent.click(screen.getByRole("button", { name: "Simpan akun" }));
+
+    // Tunggu konfirmasi dan simpan
+    await waitFor(() => expect(createAccountMock).toHaveBeenCalledTimes(1));
+    await screen.findByText(/Akun "Akun baru" dibuat/);
+
+    // Verifikasi: akun baru muncul di tabel tanpa reload manual
+    await waitFor(() => expect(listAccountsMock).toHaveBeenCalledTimes(2));
+    await screen.findByText("Akun baru");
+    expect(screen.getByText("Akun baru")).toBeInTheDocument();
+    expect(screen.getByText("Akun utama")).toBeInTheDocument(); // akun lama tetap ada
+  });
+
+  it("memperbarui tabel setelah mengedit akun tanpa reload manual", async () => {
+    let callCount = 0;
+    listAccountsMock.mockImplementation(() => {
+      callCount += 1;
+      if (callCount === 1) {
+        return Promise.resolve({ accounts: [ACCOUNT, SECOND_ACCOUNT], page: 1, per_page: 100, total: 2 });
+      }
+      const updatedAccount = { ...ACCOUNT, label: "Akun utama diperbarui" };
+      return Promise.resolve({ accounts: [updatedAccount, SECOND_ACCOUNT], page: 1, per_page: 100, total: 2 });
+    });
+
+    render(<InventoryPage />);
+    await screen.findByText("Akun utama");
+
+    // Edit akun pertama
+    fireEvent.click(screen.getByRole("button", { name: "Kelola akun Akun utama" }));
+    fireEvent.change(screen.getByLabelText("Label akun"), { target: { value: "Akun utama diperbarui" } });
+    fireEvent.click(screen.getByRole("button", { name: "Simpan perubahan" }));
+
+    // Konfirmasi perubahan
+    // Klik pertama memunculkan modal konfirmasi
+    expect(screen.getByText(/Konfirmasi perubahan akun Akun utama/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Ya, terapkan perubahan" }));
+
+    await waitFor(() =>
+      expect(updateAccountMock).toHaveBeenCalledWith("acc-1", {
+        label: "Akun utama diperbarui",
+      }),
+    );
+    await screen.findByText(/Akun "Akun utama diperbarui" diperbarui/);
+
+    // Verifikasi: tabel terupdate dengan label baru
+    await waitFor(() => expect(listAccountsMock).toHaveBeenCalledTimes(2));
+    await screen.findByText("Akun utama diperbarui");
+    expect(screen.getByText("Akun utama diperbarui")).toBeInTheDocument();
+  });
+
+  it("memperbarui kapasitas akun di tabel setelah tambah kuota tanpa reload manual", async () => {
+    let callCount = 0;
+    listAccountsMock.mockImplementation(() => {
+      callCount += 1;
+      if (callCount === 1) {
+        return Promise.resolve({ accounts: [ACCOUNT, SECOND_ACCOUNT], page: 1, per_page: 100, total: 2 });
+      }
+      const updatedAccount = { ...ACCOUNT, total_slots: 5, available_slots: 3, remaining_slots: 0 };
+      return Promise.resolve({ accounts: [updatedAccount, SECOND_ACCOUNT], page: 1, per_page: 100, total: 2 });
+    });
+
+    render(<InventoryPage />);
+    await screen.findByText("Akun utama");
+
+    const row = screen.getByText("Akun utama").closest("tr");
+    // Cek kapasitas awal
+    expect(within(row as HTMLElement).getByText(/1 tersedia/)).toBeInTheDocument();
+
+    // Tambah kuota
+    fireEvent.click(screen.getByRole("button", { name: "Tambah kuota ke Akun utama" }));
+    fireEvent.change(screen.getByLabelText("Jumlah kuota"), { target: { value: "2" } });
+    fireEvent.click(screen.getByRole("button", { name: "Simpan kuota" }));
+
+    // Konfirmasi tambah kuota
+    await waitFor(() => expect(createSlotsMock).not.toHaveBeenCalled());
+    fireEvent.click(screen.getByRole("button", { name: "Ya, tambahkan kuota" }));
+
+    await waitFor(() =>
+      expect(createSlotsMock).toHaveBeenCalledWith({
+        product_price_id: "price-1",
+        quantity: 2,
+        inventory_account_id: "acc-1",
+      }),
+    );
+    await screen.findByText(/2 akses ditambahkan ke akun "Akun utama"/);
+
+    // Verifikasi: tabel terupdate dengan kapasitas baru
+    await waitFor(() => expect(listAccountsMock).toHaveBeenCalledTimes(2));
+    const updatedRow = screen.getByText("Akun utama").closest("tr");
+    expect(within(updatedRow as HTMLElement).getByText(/3 tersedia/)).toBeInTheDocument();
+  });
+
+  it("memperbarui status akun di tabel setelah nonaktifkan tanpa reload manual", async () => {
+    // Mock listAccounts untuk mengembalikan status terupdate pada pemanggilan kedua
+    let callCount = 0;
+    listAccountsMock.mockImplementation(() => {
+      callCount += 1;
+      if (callCount === 1) {
+        return Promise.resolve({ accounts: [ACCOUNT, SECOND_ACCOUNT], page: 1, per_page: 100, total: 2 });
+      }
+      // Pemanggilan kedua setelah updateAccount status - kembalikan akun dengan status inactive
+      const updatedAccount = { ...ACCOUNT, status: "inactive" };
+      return Promise.resolve({ accounts: [updatedAccount, SECOND_ACCOUNT], page: 1, per_page: 100, total: 2 });
+    });
+
+    render(<InventoryPage />);
+    await screen.findByText("Akun utama");
+
+    const row = screen.getByText("Akun utama").closest("tr");
+    // Cek status awal Aktif (StatusBadge menampilkan "Aktif")
+    expect(within(row as HTMLElement).getByText("Aktif")).toBeInTheDocument();
+
+    // Nonaktifkan akun
+    fireEvent.click(screen.getByRole("button", { name: "Nonaktifkan akun Akun utama" }));
+    fireEvent.click(screen.getByRole("button", { name: "Ya, nonaktifkan" }));
+
+    await waitFor(() => expect(updateAccountMock).toHaveBeenCalledWith("acc-1", { status: "inactive" }));
+    await screen.findByText(/Akun "Akun utama" dinonaktifkan/);
+
+    // Verifikasi: tabel terupdate dengan status Nonaktif (refreshAccounts dipanggil)
+    await waitFor(() => expect(listAccountsMock).toHaveBeenCalledTimes(2));
+    const updatedRow = screen.getByText("Akun utama").closest("tr");
+    // StatusBadge untuk status "inactive" menampilkan "Nonaktif"
+    expect(within(updatedRow as HTMLElement).getByText("Nonaktif")).toBeInTheDocument();
+  });
 });

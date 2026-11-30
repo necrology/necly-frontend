@@ -341,4 +341,104 @@ describe("produk admin (W18)", () => {
       active: true,
     });
   });
+
+  it("menampilkan produk baru di tabel setelah dibuat tanpa reload manual", async () => {
+    let callCount = 0;
+    listProductsMock.mockImplementation(() => {
+      callCount += 1;
+      if (callCount === 1) {
+        return Promise.resolve({ products: [PRODUCT], page: 1, per_page: 100, total: 1 });
+      }
+      const newProduct = {
+        ...PRODUCT,
+        id: "prd-new",
+        name: "Produk Baru",
+        slug: "produk-baru",
+        category: { id: "cat-video", name: "Streaming Video", slug: "streaming-video" },
+        prices: [{ id: "price-new", amount: 50000, active: true, duration_name: "1 Bulan", duration_days: 30 }],
+      };
+      return Promise.resolve({ products: [newProduct, PRODUCT], page: 1, per_page: 100, total: 2 });
+    });
+
+    render(<ProductsPage />);
+    await screen.findByText("Spotify Premium");
+    expect(screen.queryByText("Produk Baru")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Tambah produk" }));
+    fireEvent.change(screen.getByLabelText("Nama produk"), { target: { value: "Produk Baru" } });
+    chooseSearchableOption("Kategori", "Streaming Video");
+    fireEvent.change(screen.getByLabelText("Harga modal (total)"), { target: { value: "50000" } });
+    fireEvent.click(screen.getByRole("button", { name: "Simpan produk" }));
+
+    await waitFor(() => expect(createProductMock).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(listProductsMock).toHaveBeenCalledTimes(2));
+
+    // Verifikasi: produk baru muncul di tabel tanpa reload manual
+    await screen.findByText("Produk Baru");
+    expect(screen.getByText("Produk Baru")).toBeInTheDocument();
+    expect(screen.getByText("Spotify Premium")).toBeInTheDocument();
+  });
+
+  it("memperbarui tabel setelah mengubah status produk tanpa reload manual", async () => {
+    let callCount = 0;
+    listProductsMock.mockImplementation(() => {
+      callCount += 1;
+      if (callCount === 1) {
+        return Promise.resolve({ products: [PRODUCT], page: 1, per_page: 100, total: 1 });
+      }
+      const updatedProduct = { ...PRODUCT, active: false, coming_soon: false };
+      return Promise.resolve({ products: [updatedProduct], page: 1, per_page: 100, total: 1 });
+    });
+
+    render(<ProductsPage />);
+    await screen.findByText("Spotify Premium");
+    // Status awal Aktif (badge di baris produk, ambil yang ber-class badge)
+    const row = screen.getByText("Spotify Premium").closest("tr");
+    const badge = within(row as HTMLElement).getByText("Aktif", { selector: ".badge" });
+    expect(badge).toBeInTheDocument();
+
+    chooseSearchableOption("Ubah status Spotify Premium", "Nonaktif");
+
+    await waitFor(() => expect(updateProductMock).toHaveBeenCalledWith("prd-music", { active: false, coming_soon: false }));
+    await waitFor(() => expect(listProductsMock).toHaveBeenCalledTimes(2));
+
+    // Verifikasi: tabel terupdate dengan status Nonaktif
+    const updatedRow = screen.getByText("Spotify Premium").closest("tr");
+    const inactiveBadge = within(updatedRow as HTMLElement).getByText("Nonaktif", { selector: ".badge" });
+    expect(inactiveBadge).toBeInTheDocument();
+  });
+
+  it("memperbarui tabel setelah mengubah harga utama produk tanpa reload manual", async () => {
+    let callCount = 0;
+    listProductsMock.mockImplementation(() => {
+      callCount += 1;
+      if (callCount === 1) {
+        return Promise.resolve({ products: [PRODUCT], page: 1, per_page: 100, total: 1 });
+      }
+      const updatedProduct = {
+        ...PRODUCT,
+        prices: [{ id: "price-1", amount: 89000, active: true, duration_name: "1 Bulan", duration_days: 30 }],
+      };
+      return Promise.resolve({ products: [updatedProduct], page: 1, per_page: 100, total: 1 });
+    });
+
+    render(<ProductsPage />);
+    await screen.findByText("Spotify Premium");
+    // Produk awal punya harga Rp79.000
+    const row = screen.getByText("Spotify Premium").closest("tr");
+    expect(within(row as HTMLElement).getByText("Rp79.000")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Edit Spotify Premium" }));
+    const dialog = screen.getByRole("dialog", { name: "Edit Spotify Premium" });
+    // Ubah harga modal pada harga pertama (yang ditampilkan di tabel)
+    fireEvent.change(within(dialog).getAllByLabelText("Harga modal (total)")[0] as HTMLElement, { target: { value: "89000" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Simpan produk" }));
+
+    await waitFor(() => expect(updateProductPriceMock).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(listProductsMock).toHaveBeenCalledTimes(2));
+
+    // Verifikasi: tabel terupdate dengan harga baru
+    const updatedRow = screen.getByText("Spotify Premium").closest("tr");
+    expect(within(updatedRow as HTMLElement).getByText("Rp89.000")).toBeInTheDocument();
+  });
 });

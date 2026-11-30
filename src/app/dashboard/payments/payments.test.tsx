@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const { listPaymentsMock, bootstrapAuthMock } = vi.hoisted(() => ({
@@ -85,6 +85,26 @@ describe("pembayaran admin (W18)", () => {
     expect(await screen.findByText("pay-2")).toBeInTheDocument();
     expect(listPaymentsMock).toHaveBeenLastCalledWith({ page: 2, per_page: 100 });
     expect(screen.getByText("2 dari 150 pesanan dimuat")).toBeInTheDocument();
+  });
+
+  it("menyegarkan pembayaran dan total metrik saat tab kembali aktif", async () => {
+    listPaymentsMock
+      .mockReset()
+      .mockResolvedValueOnce({ payments: [ORDER], page: 1, per_page: 100, total: 1 })
+      .mockResolvedValueOnce({ payments: [ORDER, SECOND_ORDER], page: 1, per_page: 100, total: 2 });
+    render(<PaymentsPage />);
+
+    expect(await screen.findByText("pay-1")).toBeInTheDocument();
+    expect(screen.queryByText("pay-2")).not.toBeInTheDocument();
+    expect(screen.getByText("1 dari 1 pesanan dimuat")).toBeInTheDocument();
+
+    await act(async () => {
+      window.dispatchEvent(new Event("focus"));
+    });
+
+    expect(await screen.findByText("pay-2")).toBeInTheDocument();
+    expect(screen.getByText("2 dari 2 pesanan dimuat")).toBeInTheDocument();
+    expect(listPaymentsMock).toHaveBeenCalledTimes(2);
   });
 
   it("menampilkan keadaan kosong tanpa error ketika tidak ada pembayaran", async () => {
