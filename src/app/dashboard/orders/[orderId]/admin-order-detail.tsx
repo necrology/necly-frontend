@@ -456,6 +456,12 @@ export function AdminOrderDetail({ orderId }: { orderId: string }) {
 
       {actionNotice && <div className="notice success" role="status">{actionNotice}</div>}
       {actionError && <div className="notice" role="alert" style={{ color: "var(--danger)" }}>{actionError}</div>}
+      {(pickerSubmitting || retryingId !== null) && (
+        <div className="notice" role="status" style={{ display: "flex", alignItems: "center", gap: 8 }}>
+          <Loader2 size={13} className="commerce-spin" aria-hidden="true" />
+          Sedang memproses pengiriman, mohon tunggu—jangan tutup halaman ini.
+        </div>
+      )}
 
       <section className="status-pair" aria-label="Status pembayaran dan pengiriman">
         <article className="card panel">

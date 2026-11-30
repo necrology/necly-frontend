@@ -1,6 +1,6 @@
 "use client";
 
-import { Edit3, Eye, Plus, Search, Trash2, Upload } from "lucide-react";
+import { Edit3, Eye, Loader2, Plus, Search, Trash2, Upload } from "lucide-react";
 import Link from "next/link";
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { Modal } from "@/components/modal";
@@ -576,6 +576,7 @@ export default function DashboardProductsPage() {
                 Batal
               </button>
               <button className="button button-primary" type="submit" form="product-form" disabled={submitting}>
+                {submitting && <Loader2 size={13} className="commerce-spin" aria-hidden="true" />}
                 {submitting ? "Menyimpan…" : "Simpan produk"}
               </button>
             </>
@@ -973,7 +974,11 @@ export default function DashboardProductsPage() {
                         options={statusOptions.map((item) => ({ value: item, label: item }))}
                         isDisabled={DEMO_MODE || statusUpdatingId === product.id}
                       />
-                      {statusUpdatingId === product.id && <span className="table-secondary" style={{ marginLeft: 6 }}>Menyimpan…</span>}
+                      {statusUpdatingId === product.id && (
+                        <span className="table-secondary" style={{ marginLeft: 6, display: "inline-flex", alignItems: "center", gap: 4 }} role="status">
+                          <Loader2 size={11} className="commerce-spin" aria-hidden="true" /> Menyimpan…
+                        </span>
+                      )}
                     </td>
                     <td>{productCategoryLabel(product)}</td>
                     <td className="tabular">{formatIDR(product.price)}</td>

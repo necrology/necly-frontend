@@ -246,6 +246,7 @@ export default function VouchersPage() {
                 Batal
               </button>
               <button className="button button-primary" type="submit" form="voucher-form" disabled={submitting}>
+                {submitting && <Loader2 size={13} className="commerce-spin" aria-hidden="true" />}
                 {submitting ? "Menyimpan…" : "Simpan voucher"}
               </button>
             </>

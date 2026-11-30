@@ -1,6 +1,6 @@
 "use client";
 
-import { Search, UserCog } from "lucide-react";
+import { Loader2, Search, UserCog } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { MetricCard } from "@/components/metric-card";
 import { Modal } from "@/components/modal";
@@ -347,6 +347,7 @@ export default function CustomersPage() {
                   Periksa lagi
                 </button>
                 <button className="button button-primary" type="submit" form="access-form" disabled={submitting}>
+                  {submitting && <Loader2 size={13} className="commerce-spin" aria-hidden="true" />}
                   {submitting ? "Menyimpan…" : "Ya, terapkan perubahan"}
                 </button>
               </>

@@ -1,6 +1,6 @@
 "use client";
 
-import { Download, Eye, Search, X } from "lucide-react";
+import { Download, Eye, Loader2, Search, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Modal } from "@/components/modal";
 import { PageHeader } from "@/components/page-header";
@@ -226,6 +226,7 @@ export default function OrdersAdminPage() {
       {!DEMO_MODE && sourceOrders.length < total && (
         <div style={{ display: "flex", justifyContent: "center", marginTop: 12 }}>
           <button className="button button-secondary button-sm" type="button" onClick={() => void loadMore()} disabled={loadingMore}>
+            {loadingMore && <Loader2 size={13} className="commerce-spin" aria-hidden="true" />}
             {loadingMore ? "Memuat…" : "Muat lebih banyak pesanan"}
           </button>
         </div>
