@@ -403,11 +403,11 @@ body:has(.auth-form-login) { overflow: hidden; }
 .about-section { padding-block: 40px; }
 .about-principles-section { padding-top: 10px; }
 .about-flow-section { padding-block: 38px; }
-/* NEC-85: CTA Tentang dirapatkan agar tidak menyisakan ruang kosong besar di atas
-   dan bawahnya. Padding vertikal dipusatkan pada band bergaris, bukan ditumpuk
-   dengan padding section. */
+/* NEC-85 / NEC-271: CTA Tentang dirapatkan agar tidak menyisakan ruang kosong besar di atas
+   dan bawahnya. Padding vertikal dipusatkan pada band bergaris dan disesuaikan dengan
+   proporsi tombol desktop. */
 .about-cta-section { padding-block: 0; }
-.about-cta-section .cta-band { padding-block: 36px; }
+.about-cta-section .cta-band { padding-block: 30px; }
 .principle-list { display: grid; }
 .principle { display: grid; grid-template-columns: 42px 1fr; gap: 18px; border-top: 1px solid var(--line); padding: 28px 0; }
 .principle-number { color: var(--blue); font-size: 11px; font-weight: 700; }
