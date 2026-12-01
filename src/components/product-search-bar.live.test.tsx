@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { chooseSearchableOption, searchableSelectedText } from "@/test/searchable-select";
 
@@ -15,7 +15,7 @@ vi.mock("@/lib/api", async (importOriginal) => {
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
 
 import { ProductSearchBar } from "./product-search-bar";
-import type { ApiProduct } from "@/lib/api";
+import { useAuthStore, type ApiProduct } from "@/lib/api";
 
 function liveProduct() {
   return {
@@ -32,6 +32,7 @@ function liveProduct() {
 
 describe("katalog live", () => {
   beforeEach(() => {
+    useAuthStore.getState().clearAuth();
     listProductsMock.mockReset();
     listProductsMock.mockResolvedValue({
       products: [
@@ -80,11 +81,75 @@ describe("katalog live", () => {
     expect(screen.queryByText("Apple One")).not.toBeInTheDocument();
   });
 
-  it("mengurutkan produk aktif di depan dan coming_soon di belakang", async () => {
-    const activeProduct: ApiProduct = {
-      id: "prd-active",
-      name: "Produk Aktif",
-      slug: "produk-aktif",
+  it("mengurutkan produk aktif di depan dan coming_soon di belakang pada mode catalog dengan sort stabil (sebelum & setelah login)", async () => {
+    const baseProduct: ApiProduct = {
+      id: "prd-base",
+      name: "Base",
+      slug: "base",
+      description: "Desc",
+      category: { id: "cat-1", name: "Produktivitas", slug: "productivity" },
+      coming_soon: false,
+      active: true,
+      prices: [
+        { id: "price-1", amount: 100_000, active: true, available_slots: 5, duration: { name: "1 Bulan", days: 30 } },
+      ],
+    };
+    const mixedProducts: ApiProduct[] = [
+      { ...baseProduct, id: "prd-cs-1", name: "Disney Plus Hotstar", slug: "disney-plus-hotstar", coming_soon: true },
+      { ...baseProduct, id: "prd-act-1", name: "ChatGPT Plus", slug: "chatgpt-plus", coming_soon: false },
+      { ...baseProduct, id: "prd-cs-2", name: "Viu Premium", slug: "viu-premium", coming_soon: true },
+      { ...baseProduct, id: "prd-act-2", name: "Canva Pro", slug: "canva-pro", coming_soon: false },
+    ];
+    listProductsMock.mockResolvedValue({
+      products: mixedProducts,
+      page: 1,
+      per_page: 100,
+      total: mixedProducts.length,
+    });
+
+    // 1. Belum login
+    const { unmount } = render(<ProductSearchBar mode="catalog" />);
+    await screen.findByRole("heading", { level: 3, name: "ChatGPT Plus" });
+    const guestHeadings = screen.getAllByRole("heading", { level: 3 }).map((el) => el.textContent);
+    expect(guestHeadings).toEqual([
+      "ChatGPT Plus",
+      "Canva Pro",
+      "Disney Plus Hotstar",
+      "Viu Premium",
+    ]);
+    unmount();
+
+    // 2. Setelah login
+    useAuthStore.getState().setAuth(
+      {
+        id: "usr-1",
+        email: "qa@necly.id",
+        name: "QA User",
+        role: "customer",
+        emailVerifiedAt: "2026-01-01T00:00:00Z",
+        createdAt: "2026-01-01T00:00:00Z",
+        updatedAt: "2026-01-01T00:00:00Z",
+      },
+      "token-qa",
+      3600,
+    );
+
+    render(<ProductSearchBar mode="catalog" />);
+    await screen.findByRole("heading", { level: 3, name: "ChatGPT Plus" });
+    const authedHeadings = screen.getAllByRole("heading", { level: 3 }).map((el) => el.textContent);
+    expect(authedHeadings).toEqual([
+      "ChatGPT Plus",
+      "Canva Pro",
+      "Disney Plus Hotstar",
+      "Viu Premium",
+    ]);
+  });
+
+  it("tetap menempatkan produk aktif di awal pada mode preview meskipun coming_soon cocok previewProductSlugs (sebelum & setelah login)", async () => {
+    const baseProduct: ApiProduct = {
+      id: "prd-base",
+      name: "Base",
+      slug: "base",
       description: "Desc",
       category: { id: "cat-1", name: "Streaming", slug: "streaming" },
       coming_soon: false,
@@ -93,35 +158,54 @@ describe("katalog live", () => {
         { id: "price-1", amount: 100_000, active: true, available_slots: 5, duration: { name: "1 Bulan", days: 30 } },
       ],
     };
-    const comingSoonProduct: ApiProduct = {
-      ...activeProduct,
-      id: "prd-coming-soon",
-      name: "Produk Coming Soon",
-      slug: "produk-coming-soon",
-      coming_soon: true,
-    };
+    const previewMixed: ApiProduct[] = [
+      { ...baseProduct, id: "prd-cs-disney", name: "Disney Plus Hotstar", slug: "disney-plus-hotstar", coming_soon: true },
+      { ...baseProduct, id: "prd-cs-viu", name: "Viu Premium", slug: "viu-premium", coming_soon: true },
+      { ...baseProduct, id: "prd-cs-netflix", name: "Netflix Premium", slug: "netflix-premium", coming_soon: true },
+      { ...baseProduct, id: "prd-act-gpt", name: "ChatGPT Plus", slug: "chatgpt-plus", coming_soon: false },
+    ];
     listProductsMock.mockResolvedValue({
-      products: [comingSoonProduct, activeProduct], // API returns coming_soon first
+      products: previewMixed,
       page: 1,
       per_page: 100,
-      total: 2,
+      total: previewMixed.length,
     });
 
-    render(<ProductSearchBar />);
+    // Sebelum login
+    const { unmount } = render(<ProductSearchBar mode="preview" limit={4} />);
+    await screen.findByRole("heading", { level: 3, name: "ChatGPT Plus" });
+    const guestHeadings = screen.getAllByRole("heading", { level: 3 }).map((el) => el.textContent);
+    expect(guestHeadings).toEqual([
+      "ChatGPT Plus",
+      "Disney Plus Hotstar",
+      "Viu Premium",
+      "Netflix Premium",
+    ]);
+    unmount();
 
-    // Wait for products to render using waitFor with queryAllByText
-    await waitFor(() => {
-      const activeElements = screen.queryAllByText("Produk Aktif");
-      const comingSoonElements = screen.queryAllByText("Produk Coming Soon");
-      expect(activeElements.length).toBeGreaterThan(0);
-      expect(comingSoonElements.length).toBeGreaterThan(0);
-    });
-    // Produk aktif harus muncul sebelum coming_soon
-    const bodyText = document.body.textContent ?? "";
-    const activeIndex = bodyText.indexOf("Produk Aktif");
-    const comingSoonIndex = bodyText.indexOf("Produk Coming Soon");
-    expect(activeIndex).not.toBe(-1);
-    expect(comingSoonIndex).not.toBe(-1);
-    expect(activeIndex).toBeLessThan(comingSoonIndex);
+    // Setelah login
+    useAuthStore.getState().setAuth(
+      {
+        id: "usr-1",
+        email: "qa@necly.id",
+        name: "QA User",
+        role: "customer",
+        emailVerifiedAt: "2026-01-01T00:00:00Z",
+        createdAt: "2026-01-01T00:00:00Z",
+        updatedAt: "2026-01-01T00:00:00Z",
+      },
+      "token-qa",
+      3600,
+    );
+
+    render(<ProductSearchBar mode="preview" limit={4} />);
+    await screen.findByRole("heading", { level: 3, name: "ChatGPT Plus" });
+    const authedHeadings = screen.getAllByRole("heading", { level: 3 }).map((el) => el.textContent);
+    expect(authedHeadings).toEqual([
+      "ChatGPT Plus",
+      "Disney Plus Hotstar",
+      "Viu Premium",
+      "Netflix Premium",
+    ]);
   });
 });

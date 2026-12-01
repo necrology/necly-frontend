@@ -75,17 +75,19 @@ export function ProductSearchBar({ mode = "catalog", limit }: ProductSearchBarPr
       return token < 0 ? previewProductSlugs.length : token;
     };
     // Urutkan: produk aktif (comingSoon !== true) di depan, coming_soon di belakang.
-    // Ini memastikan urutan konsisten baik sebelum maupun sesudah login.
-    const sortByComingSoon = (items: readonly CommerceProduct[]) =>
-      [...items].sort((a, b) => (a.comingSoon === true ? 1 : 0) - (b.comingSoon === true ? 1 : 0));
-    if (!DEMO_MODE) {
-      const sorted = sortByComingSoon(liveSource);
+    // Ini memastikan urutan konsisten baik sebelum maupun sesudah login, di mode
+    // catalog maupun preview, sambil menjaga urutan relatif dari server (sort stabil).
+    const compareByComingSoon = (a: CommerceProduct, b: CommerceProduct) =>
+      (a.comingSoon === true ? 1 : 0) - (b.comingSoon === true ? 1 : 0);
+    const sortByComingSoon = (items: readonly CommerceProduct[]) => {
+      const sorted = [...items].sort(compareByComingSoon);
       if (mode !== "preview") return sorted;
-      return sorted.sort((left, right) => rank(left.slug) - rank(right.slug));
-    }
-    const sorted = sortByComingSoon(products);
-    if (mode !== "preview") return sorted;
-    return sorted.sort((a, b) => rank(a.slug) - rank(b.slug));
+      return sorted.sort(
+        (left, right) => compareByComingSoon(left, right) || (rank(left.slug) - rank(right.slug)),
+      );
+    };
+    if (!DEMO_MODE) return sortByComingSoon(liveSource);
+    return sortByComingSoon(products);
   }, [liveSource, mode]);
 
   const categoryOptions = useMemo(
