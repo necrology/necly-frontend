@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import AboutPage from "./page";
@@ -17,5 +19,10 @@ describe("halaman Tentang", () => {
     const { container } = render(<AboutPage />);
 
     expect(container.textContent ?? "").not.toMatch(/slot/i);
+  });
+
+  it("menjaga padding band CTA ringkas untuk proporsi tombol desktop (NEC-271)", () => {
+    const css = readFileSync(resolve(process.cwd(), "src/app/globals.css"), "utf8");
+    expect(css).toMatch(/\.about-cta-section \.cta-band \{[^}]*padding-block:\s*30px;/);
   });
 });
