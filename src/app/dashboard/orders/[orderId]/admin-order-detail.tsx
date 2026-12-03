@@ -443,9 +443,6 @@ export function AdminOrderDetail({ orderId }: { orderId: string }) {
                 <ShieldCheck size={13} /> Batalkan &amp; cabut akses
               </button>
             )}
-            <Link className="button button-secondary button-sm" href="/dashboard/orders">
-              <ArrowLeft size={13} /> Kembali
-            </Link>
           </>
         }
       />
