@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { lookupMock, ApiErrorMock } = vi.hoisted(() => {
+const { lookupMock, ApiErrorMock, searchState } = vi.hoisted(() => {
   class ApiErrorMock extends Error {
     readonly status: number;
     readonly payload: unknown;
@@ -14,7 +14,11 @@ const { lookupMock, ApiErrorMock } = vi.hoisted(() => {
       this.payload = payload;
     }
   }
-  return { lookupMock: vi.fn(), ApiErrorMock };
+  return {
+    lookupMock: vi.fn(),
+    ApiErrorMock,
+    searchState: { query: "email=family%40example.test&code=abcd234567" },
+  };
 });
 
 vi.mock("@/lib/api", () => ({
@@ -24,7 +28,7 @@ vi.mock("@/lib/api", () => ({
 }));
 
 vi.mock("next/navigation", () => ({
-  useSearchParams: () => new URLSearchParams("email=family%40example.test&code=abcd234567"),
+  useSearchParams: () => new URLSearchParams(searchState.query),
 }));
 
 import AccountOtpPage from "./page";
@@ -32,6 +36,7 @@ import AccountOtpPage from "./page";
 describe("halaman ambil OTP akun", () => {
   beforeEach(() => {
     lookupMock.mockReset();
+    searchState.query = "email=family%40example.test&code=abcd234567";
     Object.assign(navigator, { clipboard: { writeText: vi.fn().mockResolvedValue(undefined) } });
   });
 
@@ -68,6 +73,7 @@ describe("halaman ambil OTP akun", () => {
 
     await waitFor(() => expect(lookupMock).toHaveBeenCalledWith("family@example.test", "ABCD234567"));
     expect(await screen.findByText("482913")).toBeInTheDocument();
+    expect(screen.getByTestId("otp-result-email")).toHaveTextContent("Untuk akun: family@example.test");
     expect(screen.getByRole("button", { name: /Salin kode OTP/ })).toBeInTheDocument();
   });
 
@@ -87,5 +93,24 @@ describe("halaman ambil OTP akun", () => {
     fireEvent.click(screen.getByRole("button", { name: "Ambil kode OTP" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent("Email atau kode akses tidak cocok");
+  });
+
+  it("menyinkronkan email dan kode akses saat query parameter berpindah antar akun", async () => {
+    lookupMock.mockResolvedValue({ otp: "111222", received_at: "2026-10-21T10:00:00Z" });
+    searchState.query = "email=akun1%40example.test&code=CODEAKUN11";
+    const { rerender } = render(<AccountOtpPage />);
+
+    expect(screen.getByLabelText(/Email akun/)).toHaveValue("akun1@example.test");
+    expect(screen.getByLabelText(/Kode akses/)).toHaveValue("CODEAKUN11");
+
+    fireEvent.click(screen.getByRole("button", { name: "Ambil kode OTP" }));
+    expect(await screen.findByText("111222")).toBeInTheDocument();
+
+    searchState.query = "email=akun2%40example.test&code=CODEAKUN22";
+    rerender(<AccountOtpPage />);
+
+    expect(screen.getByLabelText(/Email akun/)).toHaveValue("akun2@example.test");
+    expect(screen.getByLabelText(/Kode akses/)).toHaveValue("CODEAKUN22");
+    expect(screen.queryByText("111222")).not.toBeInTheDocument();
   });
 });

@@ -15,14 +15,14 @@ const errorCopy: Record<string, string> = {
   otp_lookup_failed: "Email OTP belum dapat dibaca. Coba lagi sebentar lagi atau hubungi dukungan.",
 };
 
-function OtpForm() {
-  const searchParams = useSearchParams();
-  const [email, setEmail] = useState(searchParams.get("email") ?? "");
-  const [code, setCode] = useState((searchParams.get("code") ?? "").toUpperCase());
+function OtpForm({ initialEmail, initialCode }: { initialEmail: string; initialCode: string }) {
+  const [email, setEmail] = useState(initialEmail);
+  const [code, setCode] = useState(initialCode);
   const [errors, setErrors] = useState<FieldErrors>({});
   const [submitError, setSubmitError] = useState("");
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState<ApiOTPLookup | null>(null);
+  const [resultEmail, setResultEmail] = useState("");
   const [copied, setCopied] = useState(false);
 
   const submit = async (event: FormEvent<HTMLFormElement>) => {
@@ -35,11 +35,13 @@ function OtpForm() {
     setErrors(next);
     setSubmitError("");
     setResult(null);
+    setResultEmail("");
     setCopied(false);
     if (Object.keys(next).length) return;
 
     if (DEMO_MODE) {
       setResult({ otp: "482913", received_at: new Date().toISOString() });
+      setResultEmail(cleanEmail);
       return;
     }
 
@@ -47,6 +49,7 @@ function OtpForm() {
     try {
       const response = await accountOtpApi.lookup(cleanEmail, cleanCode);
       setResult(response);
+      setResultEmail(cleanEmail);
     } catch (error) {
       if (error instanceof ApiError) {
         const payload = error.payload as { code?: string } | undefined;
@@ -145,6 +148,11 @@ function OtpForm() {
           {result ? (
             <section className="card otp-result" aria-live="polite">
               <span className="badge status-success">Kode OTP ditemukan</span>
+              {resultEmail && (
+                <p className="muted small" data-testid="otp-result-email">
+                  Untuk akun: <strong>{resultEmail}</strong>
+                </p>
+              )}
               <p className="muted small">Masukkan kode ini pada layar verifikasi platform. Kode biasanya berlaku beberapa menit.</p>
               <output className="otp-code">{result.otp}</output>
               <button className="button button-primary button-sm" type="button" onClick={copy}>
@@ -198,10 +206,17 @@ function OtpForm() {
   );
 }
 
+function OtpFormShell() {
+  const searchParams = useSearchParams();
+  const initialEmail = searchParams.get("email") ?? "";
+  const initialCode = (searchParams.get("code") ?? "").toUpperCase();
+  return <OtpForm key={`${initialEmail}:${initialCode}`} initialEmail={initialEmail} initialCode={initialCode} />;
+}
+
 export default function AccountOtpPage() {
   return (
     <Suspense fallback={<section className="container otp-page"><p className="muted">Memuat halaman…</p></section>}>
-      <OtpForm />
+      <OtpFormShell />
     </Suspense>
   );
 }
